@@ -93,7 +93,8 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     const t = W.trackById[track] || W.arenas[0];
     const ok = c => c.mass < 3 && c.turn >= 1.7;
     const cands = W.CARS.filter(ok);
-    const hl = (humanCars.length ? humanCars : ['avante']).map(id => carLap(t, W.carById[id] ? id : 'avante')).sort((a, b) => a - b);
+    // 사람 차: id 또는 { id, f } (f = 부품/강화로 줄어든 랩타임 배율)
+    const hl = (humanCars.length ? humanCars : ['avante']).map(h => { const id = typeof h === 'string' ? h : h.id, f = (h && h.f) || 1; return carLap(t, W.carById[id] ? id : 'avante') * f; }).sort((a, b) => a - b);
     const target = hl[Math.floor(hl.length / 2)];
     // 사람 차 랩타임 대비 범위 (어려움은 같거나 조금 빠른 차, 쉬움은 조금 느린 차)
     const rng = { easy: [1.0, 1.05], normal: [0.985, 1.025], hard: [0.965, 1.01] }[g.set.botLv] || [0.985, 1.025];
@@ -116,10 +117,16 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
       const skill = 1 + (Math.random() - 0.5) * 0.025;
       // 맞는 차가 모자라 범위 밖 차를 탔으면 그만큼 실력으로 보정 (사람 차와 비슷한 속도가 되게)
       const want = target * mid, perf = Math.max(0.93, Math.min(1.08, carLap(t, picks[k].id) / want));
-      g.bots.push({ id: 'bot' + (k + 1), name: '봇 ' + names[k % names.length], car: picks[k].id, color: cols[k % cols.length], lv: g.set.botLv || 'normal', skill: skill * (Math.abs(perf - 1) > 0.02 ? perf : 1) });
+      g.bots.push({ id: 'bot' + (k + 1), name: '봇 ' + names[k % names.length], car: picks[k].id, color: cols[k % cols.length], lv: g.set.botLv || 'normal', skill: skill * (Math.abs(perf - 1) > 0.02 ? perf : 1), look: botLook() });
     }
   }
-  const botInfo = b => ({ id: b.id, name: b.name, car: b.car, color: b.color, ver: '' });
+  // 봇도 가끔 꾸미기 (보이기만, 성능 영향 없음)
+  function botLook() {
+    const o = {}, pick = slot => { const a = W.PARTS.filter(p => p.slot === slot); return a[Math.floor(Math.random() * a.length)].id; };
+    for (const [slot, pr] of [['wheel', 0.4], ['neon', 0.25], ['deco', 0.3], ['spoiler', 0.25], ['finish', 0.15]]) if (Math.random() < pr) o[slot] = pick(slot);
+    return o;
+  }
+  const botInfo = b => ({ id: b.id, name: b.name, car: b.car, color: b.color, ver: '', look: b.look || {} });
   function showBots(r) { for (const b of r.gp.bots || []) broadcast(r, { t: 'pu', p: botInfo(b) }); }
   function hideBots(r) { for (const b of r.gp.bots || []) broadcast(r, { t: 'pl', id: b.id }); r.gp.bots = []; }
 
@@ -447,7 +454,7 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     const ids = [...r.clients.keys()].filter(id => g.pl.has(id));
     for (const id of ids) g.pl.get(id).spec = false;
     g.curTrack = pickTrack(g.set);
-    hideBots(r); makeBots(g, ids.map(id => { const c = r.clients.get(id); return c && c.user ? c.user.car : null; }).filter(Boolean), g.curTrack); showBots(r);
+    hideBots(r); makeBots(g, ids.map(id => { const c = r.clients.get(id); return c && c.user ? { id: c.user.car, f: W.lapFactor(c.user, c.user.car) } : null; }).filter(Boolean), g.curTrack); showBots(r);
     const order = shuffle(ids);
     begin(r, g.set.quali ? 'quali' : 'race', g.set.quali ? order : [...order, ...g.bots.map(b => b.id)]);
   }
@@ -474,8 +481,10 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
         let record = false;
         const R = REC(), old = R[run.track];
         if (lt > 5000 && (!old || lt < old.time)) {
-          R[run.track] = { time: lt, name: c.user.name, car: W.carById[c.user.car]?.name || '', at: Date.now(), len: lenOf(run.track) };
-          record = true; p.record = true; save();
+          R[run.track] = { time: lt, name: c.user.name, car: (W.carById[c.user.car]?.name || '') + (W.bonusOf(c.user, c.user.car).lv ? ' +' + W.bonusOf(c.user, c.user.car).lv : ''), at: Date.now(), len: lenOf(run.track) };
+          record = true; p.record = true;
+          if (c.user) { c.user.coins += W.RECORD_BONUS; c.send({ t: 'prof', p: profileOf(c.uid), econ: { msg: '트랙 신기록 보너스 +' + W.RECORD_BONUS + ' 코인!' } }); }
+          save();
           broadcast(r, { t: 'gpRecord', track: run.track, time: lt, name: c.user.name, id: c.id, prev: old ? old.time : null });
         }
         broadcast(r, { t: 'gpLap', id: c.id, lap: p.laps.length, time: lt, best: p.best, fastest: run.fastest, record });
@@ -526,7 +535,7 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
       res.fl = !!(run.fastest && run.fastest.id === res.id && res.place && res.place <= 10);
       if (res.fl) res.pts += 1;
       let coins = 0;
-      if (res.place) coins = run.size >= 2 ? ([200, 140, 100, 70, 50][res.place - 1] || 30) : 40;
+      if (res.place) coins = run.size >= 2 ? ([260, 180, 130, 90, 60][res.place - 1] || 40) : 50;
       if (res.fl && run.size >= 2) coins += 20;
       res.coins = Math.round(coins * mult);
       const c = r.clients.get(res.id), pl = g.pl.get(res.id);
@@ -535,7 +544,8 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
         const u = c.user;
         u.coins += res.coins; u.races = (u.races || 0) + 1;
         if (res.place === 1 && run.size >= 2) u.wins = (u.wins || 0) + 1;
-        c.send({ t: 'prof', p: profileOf(c.uid) });
+        const done = W.raceDone(u, res.place, run.size, run.mode === 'item');
+        c.send({ t: 'prof', p: profileOf(c.uid), econ: { done } });
       }
     }
     let teams = null;

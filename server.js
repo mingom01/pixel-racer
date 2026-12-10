@@ -26,12 +26,12 @@ function cleanName(s) {
   return s || '드라이버' + Math.floor(Math.random() * 900 + 100);
 }
 function newUser(name, google) {
-  return { name: cleanName(name), coins: 0, owned: ['hatch'], car: 'hatch', color: Math.floor(Math.random() * W.COLORS.length), google: !!google, created: Date.now(), races: 0, wins: 0 };
+  return { name: cleanName(name), coins: 0, owned: ['hatch'], car: 'hatch', color: Math.floor(Math.random() * W.COLORS.length), google: !!google, created: Date.now(), races: 0, wins: 0, parts: [], eq: {}, up: {} };
 }
 function newSession(uid) { return STORE.makeToken(uid); }
 function profileOf(uid) {
   const u = DB.users[uid];
-  return { id: uid, name: u.name, coins: u.coins, owned: u.owned, car: u.car, color: u.color, google: u.google, races: u.races || 0, wins: u.wins || 0 };
+  return { id: uid, name: u.name, coins: u.coins, owned: u.owned, car: u.car, color: u.color, google: u.google, races: u.races || 0, wins: u.wins || 0, ...W.econExtra(u) };
 }
 
 async function verifyGoogle(idToken) {
@@ -157,7 +157,7 @@ function roomInfo(r) {
 }
 function playerInfo(c) {
   const u = c.user;
-  return { id: c.id, name: u.name, car: u.car, color: u.color, ver: c.ver || '' };
+  return { id: c.id, name: u.name, car: u.car, color: u.color, ver: c.ver || '', look: W.lookOf(u) };
 }
 function broadcast(r, obj, except) {
   const s = JSON.stringify(obj);
@@ -239,7 +239,7 @@ function startRace(r, trackId, laps) {
 function rewardFor(place, size, laps) {
   const mult = 0.25 + laps * 0.25;
   let base = 40;
-  if (size >= 2) base = [200, 120, 80][place - 1] || 40;
+  if (size >= 2) base = [260, 170, 120, 80][place - 1] || 50;
   return Math.round(base * mult);
 }
 function checkRaceEnd(r) {
@@ -279,11 +279,12 @@ function onCheckpoint(c, i, x, z) {
     const u = c.user;
     u.coins += reward; u.races = (u.races || 0) + 1;
     if (place === 1 && rc.size >= 2) u.wins = (u.wins || 0) + 1;
+    const done = W.raceDone(u, place, rc.size, false);
     save();
     rc.finished.push({ id: c.id, name: u.name, time, place, reward });
     if (!rc.firstFinish) rc.firstFinish = now;
     broadcast(r, { t: 'fin', id: c.id, name: u.name, place, time, reward });
-    c.send({ t: 'prof', p: profileOf(c.uid) });
+    c.send({ t: 'prof', p: profileOf(c.uid), econ: { done } });
     checkRaceEnd(r);
   }
 }
@@ -381,11 +382,12 @@ function handle(c, msg) {
       const id = msg.id | 0, coin = W.coins[id];
       if (!coin || r.coinsDown.has(id)) return;
       if (Math.hypot(c.pos.x - coin.x, c.pos.z - coin.z) > 30) { c.send({ t: 'coinUp', ids: [id] }); return; }
-      const val = coin.big ? 25 : 5;
+      const val = coin.big ? 50 : 10;
       r.coinsDown.set(id, Date.now() + (coin.big ? 60000 : 25000));
       u.coins += val; save();
       broadcast(r, { t: 'coinGone', id, by: c.id });
       c.send({ t: 'coins', coins: u.coins, gain: val });
+      { const done = W.mission(u, 'coins'); if (done.length) { save(); c.send({ t: 'prof', p: profileOf(c.uid), econ: { done } }); } }
       break;
     }
     case 'buy': {
@@ -396,6 +398,15 @@ function handle(c, msg) {
       u.coins -= car.price; u.owned.push(car.id); u.car = car.id; save();
       c.send({ t: 'prof', p: profileOf(c.uid), bought: car.id });
       if (r) broadcast(r, { t: 'pu', p: playerInfo(c) }, c);
+      if (r && r.kind === 'gp') GP.push(r);
+      break;
+    }
+    case 'buyPart': case 'equip': case 'upgrade': case 'daily': {
+      const res = W.econ(u, msg);
+      if (res.err) { c.send({ t: 'err', msg: res.err }); return; }
+      save();
+      c.send({ t: 'prof', p: profileOf(c.uid), econ: res.quiet ? null : { msg: res.msg, up: res.up, daily: res.daily, done: res.done } });
+      if (res.look && r) broadcast(r, { t: 'pu', p: playerInfo(c) }, c);
       if (r && r.kind === 'gp') GP.push(r);
       break;
     }

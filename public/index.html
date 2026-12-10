@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="픽셀 레이서">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
-<link rel="stylesheet" href="style.css?v=mw7d383h">
+<link rel="stylesheet" href="style.css?v=mxhnvwdz">
 </head>
 <body>
 <canvas id="c3d"></canvas>
@@ -44,7 +44,7 @@
   <div class="topbar dark">
     <div class="who"><span class="name" id="myName"></span><button class="btn small" id="renameBtn">이름 변경</button><span class="tag" id="acctTag"></span><button class="btn small green hidden" id="saveGoogleBtn">구글로 저장하기</button></div>
     <div class="coins"><span class="coin-ico big"></span> <span id="myCoins">0</span></div>
-    <button class="btn gold" id="garageBtn">차고</button>
+    <button class="btn gold" id="garageBtn">차고 · 상점</button>
     <button class="btn small" id="logoutBtn">로그아웃</button>
   </div>
   <div class="offline-note dark">혼자 하기 (오프라인) · 서버 없이 실행 중이라 친구와는 못 놀아요 · 코인과 차는 이 브라우저에 저장돼요</div>
@@ -94,8 +94,9 @@
 <div id="garage" class="screen hidden">
   <div class="panel">
     <div class="col">
-      <h2>차고</h2>
+      <h2>차고 · 상점</h2>
       <div class="coins" style="color:#8a6a00"><span class="coin-ico"></span> <span id="gCoins">0</span></div>
+      <div class="cartabs gmodes" id="gModes"></div>
       <div class="cartabs" id="carTabs"></div>
       <div class="carlist" id="carList"></div>
     </div>
@@ -114,6 +115,7 @@
       <div class="desc" id="gDesc"></div>
       <div class="stats" id="gStats"></div>
       <button class="btn green" id="gAction"></button>
+      <button class="btn green hidden" id="gAction2"></button>
       <button class="btn" id="gClose">닫기</button>
     </div>
   </div>
@@ -258,9 +260,9 @@ function bootFail(msg) {
 addEventListener('error', e => { if (!window.__booted) bootFail(e.message || (e.target && e.target.src) || ''); }, true);
 setTimeout(() => { if (!window.__booted) bootFail('시간 초과'); }, 45000);
 </script>
-<script src="net-config.js?v=mw7d383h"></script>
-<script src="world.js?v=mw7d383h"></script>
-<script src="gp_rules.js?v=mw7d383h"></script>
-<script type="module" src="game.js?v=mw7d383h"></script>
+<script src="net-config.js?v=mxhnvwdz"></script>
+<script src="world.js?v=mxhnvwdz"></script>
+<script src="gp_rules.js?v=mxhnvwdz"></script>
+<script type="module" src="game.js?v=mxhnvwdz"></script>
 </body>
 </html>

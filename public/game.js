@@ -1,10 +1,10 @@
 // 픽셀 레이서 — 메인 (렌더링 / 물리 / 네트워크 / UI)
 import * as THREE from './lib/three.module.min.js';
-import { makeTextures } from './tex.js?v=mw7d383h';
-import { buildWorld, makeCar, makeNameTag, makeGate, makeCoinAssets, carShape } from './models.js?v=mw7d383h';
-import { initAudio, engine, sfx, setVolume } from './audio.js?v=mw7d383h';
-import { makeLocalServer } from './local.js?v=mw7d383h';
-import { GP, initGP, enterGP, leaveGP, gpMsg, gpFrame, prePhysics, respawnGP, useItem, swapItem, camTarget, nextSpectate, drawMap as gpDrawMap, toggleLobby } from './gp.js?v=mw7d383h';
+import { makeTextures } from './tex.js?v=mxhnvwdz';
+import { buildWorld, makeCar, makeNameTag, makeGate, makeCoinAssets, carShape } from './models.js?v=mxhnvwdz';
+import { initAudio, engine, sfx, setVolume } from './audio.js?v=mxhnvwdz';
+import { makeLocalServer } from './local.js?v=mxhnvwdz';
+import { GP, initGP, enterGP, leaveGP, gpMsg, gpFrame, prePhysics, respawnGP, useItem, swapItem, camTarget, nextSpectate, drawMap as gpDrawMap, toggleLobby } from './gp.js?v=mxhnvwdz';
 
 const W = window.WORLD;
 const $ = id => document.getElementById(id);
@@ -144,10 +144,12 @@ function spawnCar(x, z, yaw, y) {
   Object.assign(car, { x, z, y: W.groundHeight(x, z, y === undefined ? undefined : y + 1), yaw, vx: 0, vz: 0, vy: 0, grounded: true, steer: 0, vf: 0, vl: 0, boostT: 0, pitch: 0, roll: 0, yawRate: 0, bumpT: 0, driftT: 0 });
   camState.yaw = yaw; camState.init = false;
 }
+function myLookKey() { const m = G.me || {}; return [m.car, m.color, JSON.stringify(m.eq || {}), JSON.stringify(m.up || {}), (m.parts || []).length].join('|'); }
 function rebuildMyCar() {
   if (car.model) scene.remove(car.model.root);
-  car.def = W.carById[G.me.car] || W.CARS[0];
-  car.model = makeCar(car.def.id, G.me.color);
+  car.def = W.carStats(G.me.car, G.me);
+  car.model = makeCar(car.def.id, G.me.color, W.lookOf(G.me));
+  car.lookKey = myLookKey();
   car.shape = carShape(car.def.id);
   scene.add(car.model.root);
   $('carName').textContent = car.def.name;
@@ -687,9 +689,9 @@ function updateCamera(dt) {
 function addPlayer(info) {
   let p = G.players.get(info.id);
   if (!p) { p = { id: info.id, snaps: [], disp: null, prog: 0 }; G.players.set(info.id, p); }
-  Object.assign(p, { name: info.name, car: info.car, color: info.color, ver: info.ver || '' });
+  Object.assign(p, { name: info.name, car: info.car, color: info.color, ver: info.ver || '', look: info.look || {} });
   if (p.model) scene.remove(p.model.root);
-  p.model = makeCar(p.car, p.color);
+  p.model = makeCar(p.car, p.color, p.look);
   p.shape = carShape(p.car);
   p.model.root.visible = false;
   const tag = makeNameTag(p.name, colorCss(p.color));
@@ -843,6 +845,7 @@ function onMsg(m) {
       G.session = m.session; if (!G.offline) lsSet('pr_session', m.session);
       G.me = m.profile;
       updateProfileUI();
+      if (G.me.daily && !G.me.daily.claimed) setTimeout(() => send({ t: 'daily' }), 800);
       if (G.wantRejoin) { send({ t: 'join', code: G.wantRejoin }); G.wantRejoin = null; }
       if (!G.room) showScreen('lobby');
       break;
@@ -885,7 +888,8 @@ function onMsg(m) {
       const old = G.me;
       G.me = m.p;
       updateProfileUI();
-      if (G.room && (old.car !== G.me.car || old.color !== G.me.color)) rebuildMyCar();
+      if (G.room && car.lookKey !== myLookKey()) rebuildMyCar();
+      if (m.econ) econNotice(m.econ);
       if (m.bought) { sfx.buy(); toast(W.carById[m.bought].name + ' 구매 완료!'); }
       if (G.garageOpen) renderGarage();
       break;
@@ -1182,8 +1186,9 @@ function toast(msg, bad) {
   d.className = 'toast dark';
   if (bad) d.style.color = '#ff8a7a';
   d.textContent = msg;
-  const box = G.screen === 'play' ? $('toasts') : document.body;
-  if (G.screen !== 'play') Object.assign(d.style, { position: 'fixed', left: '50%', top: '14px', transform: 'translateX(-50%)', zIndex: 70 });
+  const fixed = G.screen !== 'play' || G.garageOpen;
+  const box = fixed ? document.body : $('toasts');
+  if (fixed) Object.assign(d.style, { position: 'fixed', left: '50%', top: '14px', transform: 'translateX(-50%)', zIndex: 70 });
   box.appendChild(d);
   setTimeout(() => d.remove(), 3000);
 }
@@ -1259,7 +1264,7 @@ function syncSettingsUI() {
 
 /* ---------- 차고 ---------- */
 let gSel = null, gTab = 'all';
-const CAR_TABS = [['all', '전체'], ['mine', '보유'], ['normal', '일반'], ['sport', '스포츠'], ['luxury', '럭셔리'], ['super', '슈퍼카'], ['hyper', '하이퍼카'], ['suv', 'SUV·트럭']];
+const CAR_TABS = [['all', '전체'], ['mine', '보유'], ['normal', '일반'], ['sport', '스포츠'], ['luxury', '럭셔리'], ['super', '슈퍼카'], ['hyper', '하이퍼카'], ['suv', 'SUV·트럭'], ['bike', '바이크']];
 const prev = { renderer: null, scene: null, cam: null, model: null, key: '' };
 // 색 고르기: 기본 색 + 색상/채도/밝기 슬라이더로 아무 색이나
 const PALETTE = [0xd83a3a, 0x8c1c24, 0xff5a3c, 0xe0782a, 0xffa020, 0xf2c230, 0xfff06a, 0x9ad83a, 0x3aa64a, 0x1e6a3a, 0x38c8c8, 0x3ab0ff,
@@ -1329,30 +1334,78 @@ function openGarage() {
   renderGarage();
 }
 function closeGarage() { G.garageOpen = false; $('garage').classList.add('hidden'); }
+const G_MODES = [['car', '차량'], ['part', '부품·꾸미기'], ['up', '강화'], ['mission', '출석·미션']];
+let gMode = 'car', gSlot = 'engine', gPart = null, gUpMsg = '';
+const pct = x => Math.round(x * 1000) / 10 + '%';
+function partEffect(p) {
+  const a = [];
+  if (p.v) a.push('최고 속도 +' + pct(p.v));
+  if (p.a) a.push('가속 +' + pct(p.a));
+  if (p.g) a.push('접지력 +' + pct(p.g));
+  if (p.tn) a.push('핸들링 +' + pct(p.tn));
+  return a.length ? a.join(', ') : '꾸미기 (성능 변화 없음)';
+}
+function econNotice(e) {
+  if (e.msg) { sfx.buy(); toast(e.msg); }
+  if (e.daily) { sfx.buy(); toast(`출석 ${e.daily.streak}일째! +${e.daily.coins} 코인`); }
+  if (e.up) {
+    const c = W.carById[e.up.car];
+    if (e.up.win) { sfx.finish(); gUpMsg = `강화 성공! ${c.name} +${e.up.to}`; }
+    else { sfx.err(); gUpMsg = e.up.to < e.up.from ? `강화 실패... +${e.up.to} 로 내려갔어요` : '강화 실패 (단계 유지)'; }
+    toast(gUpMsg, !e.up.win);
+  }
+  for (const d of e.done || []) { sfx.lap(); toast(`미션 완료: ${d.name} +${d.coins} 코인`); }
+}
+// 미리보기에 보일 꾸미기 (부품 탭에서는 고른 부품을 입혀 봄)
+function previewLook() {
+  const look = W.lookOf(G.me);
+  if (gMode === 'part' && gPart) { const p = W.partById[gPart]; if (p && ['wheel', 'neon', 'finish', 'deco', 'spoiler'].includes(p.slot)) look[p.slot] = p.id; }
+  return look;
+}
 function renderGarage() {
   const me = G.me;
   $('gCoins').textContent = me.coins;
-  $('carTabs').innerHTML = CAR_TABS.map(([k, n]) => `<button class="btn small ${k === gTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
-  $('carTabs').querySelectorAll('button').forEach(b => b.onclick = () => { sfx.click(); gTab = b.dataset.k; renderGarage(); $('carList').scrollTop = 0; });
-  const list = W.CARS.filter(c => gTab === 'all' || (gTab === 'mine' ? me.owned.includes(c.id) : c.cls === gTab)).sort((a, b) => a.price - b.price);
-  $('carList').innerHTML = list.map(c => {
-    const own = me.owned.includes(c.id);
-    return `<div class="caritem ${c.id === gSel ? 'sel' : ''}" data-id="${c.id}"><span>${c.name}</span>${own ? `<span class="own">${c.id === me.car ? '사용 중' : '보유'}</span>` : `<span class="pr"><span class="coin-ico"></span> ${c.price}</span>`}</div>`;
-  }).join('');
-  $('carList').querySelectorAll('.caritem').forEach(d => d.onclick = () => { sfx.click(); gSel = d.dataset.id; renderGarage(); });
+  $('gModes').innerHTML = G_MODES.map(([k, n]) => `<button class="btn small ${k === gMode ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
+  $('gModes').querySelectorAll('button').forEach(b => b.onclick = () => {
+    sfx.click(); gMode = b.dataset.k; gUpMsg = '';
+    if (gMode === 'up' && !me.owned.includes(gSel)) gSel = me.car;
+    if (gMode === 'part' || gMode === 'mission') gSel = me.car;
+    renderGarage(); $('carList').scrollTop = 0;
+  });
   if (!colorTimer && W.colorHex(me.color) !== gColor) { gColor = W.colorHex(me.color); pickerHsv = hexToHsv(gColor); }
   $('colorList').innerHTML = PALETTE.map(c => `<div class="sw" data-c="${c}" style="background:${hexCss(c)}"></div>`).join('');
   $('colorList').querySelectorAll('.sw').forEach(d => d.onclick = () => { sfx.click(); pickColor(+d.dataset.c); });
   syncPicker(true);
-  const c = W.carById[gSel];
-  $('gName').textContent = c.name;
+  const btn = $('gAction');
+  btn.disabled = false; btn.onclick = null;
+  $('gAction2').classList.add('hidden');
+  if (gMode === 'car') renderCarMode(me, btn);
+  else if (gMode === 'part') renderPartMode(me, btn);
+  else if (gMode === 'up') renderUpMode(me, btn);
+  else renderMissionMode(me, btn);
+}
+const lvTag = (me, id) => { const lv = (me.up || {})[id] | 0; return lv ? ` <span class="lv">+${lv}</span>` : ''; };
+const statBar = (name, v, max, label) => `<div class="stat">${name} <span class="muted">${label}</span><div class="bar"><i style="width:${Math.round(clamp(v / max, 0.05, 1) * 100)}%"></i></div></div>`;
+function carStatsHtml(c, eff) {
+  const top = { maxV: Math.max(...W.CARS.map(x => x.maxV)) * 1.25, acc: Math.max(...W.CARS.map(x => x.acc)) * 1.3 };
+  const plus = (a, b) => b > a * 1.001 ? ` <span class="plus">+${pct(b / a - 1)}</span>` : '';
+  return statBar('최고 속도', eff.maxV, top.maxV, Math.round(eff.maxV * 3.6) + ' km/h' + plus(c.maxV, eff.maxV)) + statBar('가속', eff.acc, top.acc, plus(c.acc, eff.acc)) +
+    statBar('핸들링', eff.turn, 3.2, plus(c.turn, eff.turn)) + statBar('접지력', eff.grip, 11, plus(c.grip, eff.grip)) + statBar('무게 (충돌)', c.mass, 4.5, '') +
+    `<div class="stat">비포장 주행: ${c.off ? '강함' : '약함'}${c.bike ? ' · 바이크' : ''}</div>`;
+}
+function renderCarMode(me, btn) {
+  $('carTabs').innerHTML = CAR_TABS.map(([k, n]) => `<button class="btn small ${k === gTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
+  $('carTabs').querySelectorAll('button').forEach(b => b.onclick = () => { sfx.click(); gTab = b.dataset.k; renderGarage(); $('carList').scrollTop = 0; });
+  const list = W.CARS.filter(c => gTab === 'all' || (gTab === 'mine' ? me.owned.includes(c.id) : c.cls === gTab)).sort((a, b) => a.price - b.price || a.maxV - b.maxV);
+  $('carList').innerHTML = list.map(c => {
+    const own = me.owned.includes(c.id);
+    return `<div class="caritem ${c.id === gSel ? 'sel' : ''}" data-id="${c.id}"><span>${c.name}${lvTag(me, c.id)} <span class="kmh">${Math.round(c.maxV * 3.6)}</span></span>${own ? `<span class="own">${c.id === me.car ? '사용 중' : '보유'}</span>` : `<span class="pr"><span class="coin-ico"></span> ${c.price}</span>`}</div>`;
+  }).join('');
+  $('carList').querySelectorAll('.caritem').forEach(d => d.onclick = () => { sfx.click(); gSel = d.dataset.id; renderGarage(); });
+  const c = W.carById[gSel] || W.CARS[0], own = me.owned.includes(c.id);
+  $('gName').innerHTML = esc(c.name) + lvTag(me, c.id);
   $('gDesc').textContent = c.desc;
-  const top = { maxV: Math.max(...W.CARS.map(x => x.maxV)), acc: Math.max(...W.CARS.map(x => x.acc)) };
-  const stat = (name, v, max, label) => `<div class="stat">${name} <span class="muted">${label}</span><div class="bar"><i style="width:${Math.round(clamp(v / max, 0.05, 1) * 100)}%"></i></div></div>`;
-  $('gStats').innerHTML = stat('최고 속도', c.maxV, top.maxV, Math.round(c.maxV * 3.6) + ' km/h') + stat('가속', c.acc, top.acc, '') +
-    stat('핸들링', c.turn, 2.9, '') + stat('접지력', c.grip, 10, '') + stat('무게 (충돌)', c.mass, 4.5, '') + `<div class="stat">비포장 주행: ${c.off ? '강함' : '약함'}</div>`;
-  const btn = $('gAction'), own = me.owned.includes(c.id);
-  btn.disabled = false;
+  $('gStats').innerHTML = carStatsHtml(c, own ? W.carStats(c.id, me) : c) + (own ? '' : `<div class="stat muted">부품·강화를 하면 더 빨라져요</div>`);
   if (own && c.id === me.car) { btn.textContent = '사용 중'; btn.disabled = true; btn.className = 'btn'; }
   else if (own) { btn.textContent = '이 차 타기'; btn.className = 'btn green'; btn.onclick = () => send({ t: 'select', car: c.id }); }
   else {
@@ -1363,14 +1416,81 @@ function renderGarage() {
     btn.onclick = () => send({ t: 'buy', car: c.id });
   }
 }
+function renderPartMode(me, btn) {
+  $('carTabs').innerHTML = W.SLOTS.map(([k, n]) => `<button class="btn small ${k === gSlot ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
+  $('carTabs').querySelectorAll('button').forEach(b => b.onclick = () => { sfx.click(); gSlot = b.dataset.k; gPart = null; renderGarage(); $('carList').scrollTop = 0; });
+  const eq = me.eq || {}, parts = me.parts || [];
+  const list = W.PARTS.filter(p => p.slot === gSlot);
+  if (!gPart || W.partById[gPart]?.slot !== gSlot) gPart = eq[gSlot] || list[0].id;
+  $('carList').innerHTML = list.map(p => {
+    const own = parts.includes(p.id), on = eq[p.slot] === p.id;
+    return `<div class="caritem ${p.id === gPart ? 'sel' : ''}" data-id="${p.id}"><span>${p.name}</span>${own ? `<span class="own">${on ? '장착 중' : '보유'}</span>` : `<span class="pr"><span class="coin-ico"></span> ${p.price}</span>`}</div>`;
+  }).join('');
+  $('carList').querySelectorAll('.caritem').forEach(d => d.onclick = () => { sfx.click(); gPart = d.dataset.id; renderGarage(); });
+  const p = W.partById[gPart], own = parts.includes(p.id), on = eq[p.slot] === p.id;
+  $('gName').textContent = p.name;
+  $('gDesc').textContent = p.desc;
+  const c = W.carById[me.car];
+  $('gStats').innerHTML = `<div class="stat"><b>효과:</b> ${partEffect(p)}</div><div class="stat muted">부품은 어느 차를 타든 같이 적용돼요. 칸마다 하나씩 장착.</div>` +
+    `<div class="stat" style="margin-top:6px">지금 차: ${esc(c.name)}${lvTag(me, c.id)}</div>` + carStatsHtml(c, W.carStats(c.id, me));
+  if (on) { btn.textContent = '장착 해제'; btn.className = 'btn'; btn.onclick = () => send({ t: 'equip', slot: p.slot, id: null }); }
+  else if (own) { btn.textContent = '장착하기'; btn.className = 'btn green'; btn.onclick = () => send({ t: 'equip', slot: p.slot, id: p.id }); }
+  else {
+    btn.className = 'btn gold';
+    btn.textContent = me.coins < p.price ? `코인 부족 (${me.coins}/${p.price})` : `구매하기 (${p.price} 코인)`;
+    btn.disabled = me.coins < p.price;
+    btn.onclick = () => send({ t: 'buyPart', id: p.id });
+  }
+}
+function renderUpMode(me, btn) {
+  $('carTabs').innerHTML = '<span class="muted" style="font-size:12px">가진 차를 강화해서 더 빠르게!</span>';
+  const list = W.CARS.filter(c => me.owned.includes(c.id)).sort((a, b) => ((me.up || {})[b.id] | 0) - ((me.up || {})[a.id] | 0) || b.price - a.price);
+  if (!me.owned.includes(gSel)) gSel = me.car;
+  $('carList').innerHTML = list.map(c => `<div class="caritem ${c.id === gSel ? 'sel' : ''}" data-id="${c.id}"><span>${c.name}</span><span class="lv">+${(me.up || {})[c.id] | 0}</span></div>`).join('');
+  $('carList').querySelectorAll('.caritem').forEach(d => d.onclick = () => { sfx.click(); gSel = d.dataset.id; gUpMsg = ''; renderGarage(); });
+  const c = W.carById[gSel], lv = (me.up || {})[c.id] | 0;
+  $('gName').innerHTML = esc(c.name) + ` <span class="lv">+${lv}</span>`;
+  $('gDesc').textContent = `한 단계마다 최고 속도 +${pct(W.UP_V)}, 가속 +${pct(W.UP_A)}. +4 부터는 실패하면 한 단계 내려가요. (최대 +${W.UP_MAX})`;
+  const pips = Array.from({ length: W.UP_MAX }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+  let html = `<div class="uppips">${pips}</div>`;
+  if (gUpMsg) html += `<div class="upmsg">${esc(gUpMsg)}</div>`;
+  if (lv < W.UP_MAX) {
+    const cost = W.upCost(c, lv), rate = W.UP_RATE[lv];
+    html += `<div class="stat">+${lv} → +${lv + 1} 성공 확률 <b>${Math.round(rate * 100)}%</b></div><div class="stat">비용 <span class="coin-ico"></span> ${cost}</div>` +
+      `<div class="stat">실패하면: ${lv >= 4 ? '+' + (lv - 1) + ' 로 내려감' : '단계 유지'}</div>`;
+    btn.className = 'btn gold';
+    btn.textContent = me.coins < cost ? `코인 부족 (${me.coins}/${cost})` : `강화하기 (${cost} 코인)`;
+    btn.disabled = me.coins < cost;
+    btn.onclick = () => { sfx.click(); send({ t: 'upgrade', car: c.id }); };
+  } else { html += '<div class="upmsg">최대 강화 완료!</div>'; btn.textContent = '최대 강화'; btn.className = 'btn'; btn.disabled = true; }
+  $('gStats').innerHTML = html + carStatsHtml(c, W.carStats(c.id, me));
+  if (c.id !== me.car) { const b2 = $('gAction2'); b2.classList.remove('hidden'); b2.textContent = '이 차 타기'; b2.onclick = () => send({ t: 'select', car: c.id }); }
+}
+function renderMissionMode(me, btn) {
+  const d = me.daily || { m: {}, got: [], streak: 1 };
+  $('carTabs').innerHTML = '<span class="muted" style="font-size:12px">매일 밤 12시(한국 시간)에 새로 시작</span>';
+  $('carList').innerHTML = W.MISSIONS.map(m => {
+    const n = Math.min(m.n, (d.m || {})[m.k] || 0), got = (d.got || []).includes(m.id);
+    return `<div class="caritem mission ${got ? 'done' : ''}"><span>${m.name} <span class="muted">${n}/${m.n}</span></span>${got ? '<span class="own">완료</span>' : `<span class="pr"><span class="coin-ico"></span> ${m.coins}</span>`}</div>`;
+  }).join('') + `<div class="caritem mission"><span>레이싱 트랙 신기록 세우기</span><span class="pr"><span class="coin-ico"></span> ${W.RECORD_BONUS}</span></div>` +
+    `<div class="caritem mission"><span>자유 모드 코인 줍기</span><span class="pr">10 / 큰 코인 50</span></div>`;
+  $('gName').textContent = '출석 보상';
+  $('gDesc').textContent = `매일 접속하면 코인! 연속 출석할수록 커져요. (지금 ${d.streak}일째)`;
+  const k = (d.streak - 1) % W.DAILY.length;
+  $('gStats').innerHTML = `<div class="days">${W.DAILY.map((c, i) => `<div class="day ${i < k || (i === k && d.claimed) ? 'got' : ''} ${i === k ? 'today' : ''}"><span>${i + 1}일</span><b>${c}</b></div>`).join('')}</div>` +
+    `<div class="stat muted">미션 보상은 다 하면 바로 들어와요.</div>`;
+  if (d.claimed) { btn.textContent = '오늘 출석 완료'; btn.className = 'btn'; btn.disabled = true; }
+  else { btn.textContent = `출석 보상 받기 (${W.DAILY[k]} 코인)`; btn.className = 'btn gold'; btn.onclick = () => send({ t: 'daily' }); }
+}
 function renderPreview(dt) {
-  const key = gSel + ':' + gColor;
+  const look = previewLook(), car0 = gMode === 'car' || gMode === 'up' ? gSel : G.me.car;
+  const key = car0 + ':' + gColor + ':' + JSON.stringify(look);
   if (prev.key !== key) {
     if (prev.model) { prev.scene.remove(prev.model.root); prev.model.body.traverse(o => o.geometry && o.geometry.dispose()); }
-    prev.model = makeCar(gSel, gColor);
+    prev.model = makeCar(car0, gColor, look);
     prev.scene.add(prev.model.root);
     prev.key = key;
-    const k = Math.max(1, carShape(gSel).len / 4.6);
+    const k = Math.max(0.5, carShape(car0).len / 4.6);
     prev.cam.position.set(6.5 * k, 3.6 * k, 7.5 * k); prev.cam.lookAt(0, 0.8 * k, 0);
   }
   prev.model.root.rotation.y += dt * 0.8;

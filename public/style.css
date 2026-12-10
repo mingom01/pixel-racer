@@ -376,3 +376,22 @@ body.touch #draft { bottom: calc(var(--ctl) + var(--tb) * 1.1 + 70px); }
 body.playing #verTag { display: none; }
 #verTag .ok, #mVer .ok { color: #6ae07a; } #verTag .bad, #mVer .bad { color: #ff7a6a; }
 .tag.old { background: #d83a3a; color: #fff; }
+
+/* 차고: 모드, 강화, 출석 */
+.gmodes { margin-bottom: 4px; }
+.gmodes .btn { font-size: 12px; min-height: 30px; padding: 4px 9px; }
+.gmodes .btn.on { background: #c8901a; box-shadow: inset 2px 2px 0 #f2c25a, inset -2px -3px 0 #7a5208; }
+.lv { color: #ffd24a; font-size: 12px; text-shadow: 1px 1px 0 #000; }
+.kmh { font-size: 10px; color: #cfd8e8; }
+.plus { color: #3fbf3a; font-weight: bold; }
+.uppips { display: flex; gap: 3px; margin: 4px 0 8px; }
+.uppips i { flex: 1; height: 14px; background: #4a4a4a; border: 2px solid #000; }
+.uppips i.on { background: #ffc828; box-shadow: inset 2px 2px 0 #fff0a0; }
+.upmsg { font-size: 15px; color: #c8901a; margin-bottom: 6px; font-weight: bold; }
+.caritem.mission { cursor: default; }
+.caritem.mission.done { background: #3f7a34; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 6px 0; }
+.day { display: flex; flex-direction: column; align-items: center; padding: 4px 0; background: #6f6f6f; color: #fff; border: 2px solid #000; font-size: 10px; text-shadow: 1px 1px 0 #000; }
+.day b { font-size: 11px; color: var(--gold); }
+.day.got { background: #3f7a34; }
+.day.today { outline: 3px solid #ffc828; }

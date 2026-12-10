@@ -19,7 +19,7 @@ export function makeLocalServer(onMsg) {
     send(o) { const m = typeof o === 'string' ? JSON.parse(o) : o; setTimeout(() => onMsg(m), 0); },
   };
   const save = () => store(prof);
-  const profileOf = () => ({ id: 'local', name: prof.name, coins: prof.coins, owned: prof.owned, car: prof.car, color: prof.color, google: false, races: prof.races || 0, wins: prof.wins || 0 });
+  const profileOf = () => ({ id: 'local', name: prof.name, coins: prof.coins, owned: prof.owned, car: prof.car, color: prof.color, google: false, races: prof.races || 0, wins: prof.wins || 0, ...W.econExtra(prof) });
   const broadcast = (r, obj, except) => { if (except !== me) me.send(obj); };
   let REC = {};
   try { REC = JSON.parse(localStorage.getItem('pr_records') || '{}'); } catch (e) { REC = {}; }
@@ -57,11 +57,12 @@ export function makeLocalServer(onMsg) {
     if (p.c >= rc.laps * n + 1) {
       p.done = true;
       const time = Date.now() - rc.startAt, reward = Math.round(40 * (0.25 + rc.laps * 0.25));
-      prof.coins += reward; prof.races = (prof.races || 0) + 1; save();
+      prof.coins += reward; prof.races = (prof.races || 0) + 1;
+      const done = W.raceDone(prof, 1, 1, false); save();
       const fin = { id: 'me', name: prof.name, time, place: 1, reward };
       rc.finished.push(fin);
       me.send({ t: 'fin', ...fin });
-      me.send({ t: 'prof', p: profileOf() });
+      me.send({ t: 'prof', p: profileOf(), econ: { done } });
       room.race = null;
       me.send({ t: 'raceEnd', results: [fin] });
     }
@@ -93,11 +94,12 @@ export function makeLocalServer(onMsg) {
       case 'coin': {
         const id = m.id | 0, coin = W.coins[id];
         if (!r || r.kind === 'gp' || !coin || r.coinsDown.has(id)) return;
-        const val = coin.big ? 25 : 5;
+        const val = coin.big ? 50 : 10;
         r.coinsDown.set(id, Date.now() + (coin.big ? 60000 : 25000));
         prof.coins += val; save();
         me.send({ t: 'coinGone', id, by: 'me' });
         me.send({ t: 'coins', coins: prof.coins, gain: val });
+        { const done = W.mission(prof, 'coins'); if (done.length) { save(); me.send({ t: 'prof', p: profileOf(), econ: { done } }); } }
         break;
       }
       case 'buy': {
@@ -107,6 +109,14 @@ export function makeLocalServer(onMsg) {
         if (prof.coins < car.price) { me.send({ t: 'err', msg: '코인이 부족해요' }); return; }
         prof.coins -= car.price; prof.owned.push(car.id); prof.car = car.id; save();
         me.send({ t: 'prof', p: profileOf(), bought: car.id });
+        if (r && r.kind === 'gp') GP.push(r);
+        break;
+      }
+      case 'buyPart': case 'equip': case 'upgrade': case 'daily': {
+        const res = W.econ(prof, m);
+        if (res.err) { me.send({ t: 'err', msg: res.err }); return; }
+        save();
+        me.send({ t: 'prof', p: profileOf(), econ: res.quiet ? null : { msg: res.msg, up: res.up, daily: res.daily, done: res.done } });
         if (r && r.kind === 'gp') GP.push(r);
         break;
       }

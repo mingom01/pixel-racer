@@ -1,6 +1,6 @@
 // 월드 메쉬 + 복셀 자동차 모델
 import * as THREE from './lib/three.module.min.js';
-import { textCanvas, signTexture } from './tex.js?v=mw7d383h';
+import { textCanvas, signTexture } from './tex.js?v=mxhnvwdz';
 
 const W = WORLD;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
@@ -795,6 +795,64 @@ function genCar(s) {
   if (s.extra) for (const e of s.extra) B.push(e);
   return { boxes: B, wheels: [[Wd / 2 - 0.02, L * (s.wf ?? 0.31)], [Wd / 2 - 0.02, -L * (s.wb ?? 0.3)]], wr: s.wr ?? 0.44, ww: s.ww ?? 0.42 };
 }
+
+/* ---------- 바이크 (라이더 포함) ---------- */
+// kind: scooter 스쿠터 · cub 커브 · dirt 오프로드 · cruiser 크루저 · sport 스포츠
+function genBike(s) {
+  const B = [], L = s.L ?? 2.1, wr = s.wr ?? 0.34, wz = L / 2 - wr * 0.9, k = s.kind;
+  const sport = k === 'sport', cruiser = k === 'cruiser', scoot = k === 'scooter' || k === 'cub';
+  // 차체
+  if (scoot) {
+    B.push([0, wr + 0.12, -0.1, 0.42, 0.18, L * 0.55, 'b']);           // 발판
+    B.push([0, wr + 0.42, -wz * 0.55, 0.46, 0.42, 0.75, 'b']);          // 뒤 몸통
+    B.push([0, wr + 0.5, wz - 0.12, 0.42, 0.75, 0.22, 'b']);            // 앞 방패
+    B.push([0, wr + 0.68, -wz * 0.5, 0.32, 0.08, 0.62, 'k']);           // 안장
+    if (k === 'cub') B.push([0, wr + 0.08, 0.5, 0.18, 0.18, 0.5, 's']);
+  } else {
+    B.push([0, wr + 0.22, 0, 0.3, 0.32, L * 0.55, 'b']);                // 엔진/프레임
+    B.push([0, wr + 0.5, cruiser ? 0.15 : 0.22, 0.42, 0.24, cruiser ? 0.7 : 0.55, 'b']); // 연료 탱크
+    B.push([0, wr + (cruiser ? 0.36 : 0.5), -0.38, 0.32, 0.1, 0.6, 'k']); // 안장
+    B.push([0, wr + 0.48, -wz + 0.1, 0.26, 0.14, 0.42, 'b']);            // 꼬리
+    B.push([0.2, wr + 0.06, -0.45, 0.1, 0.1, 0.7, 's']);                 // 머플러
+    if (cruiser) B.push([-0.2, wr + 0.06, -0.45, 0.1, 0.1, 0.7, 's']);
+    if (sport) {
+      B.push([0, wr + 0.55, wz - 0.25, 0.46, 0.5, 0.3, 'b']);            // 카울
+      B.push([0, wr + 0.2, 0.05, 0.44, 0.3, 0.7, 'b']);
+      B.push([0, wr + 0.88, wz - 0.32, 0.34, 0.16, 0.06, 'g']);          // 바람막이
+    }
+    if (k === 'dirt') B.push([0, wr * 2 + 0.05, wz - 0.05, 0.3, 0.05, 0.4, 'b']); // 앞 흙받이
+  }
+  // 앞 포크, 핸들, 등
+  B.push([0, wr + 0.3, wz - 0.02, 0.18, 0.62, 0.08, 's']);
+  const hy = wr + (scoot ? 0.95 : sport ? 0.72 : cruiser ? 0.95 : 0.85);
+  B.push([0, hy, wz - 0.12, cruiser ? 0.9 : 0.66, 0.05, 0.05, 'k']);
+  B.push([0, wr + (sport ? 0.55 : 0.68), wz + 0.04, 0.16, 0.12, 0.05, 'l']);
+  B.push([0, wr + 0.5, -L / 2 + 0.05, 0.16, 0.07, 0.04, 't']);
+  // 라이더 (옷 검정, 헬멧은 차 색)
+  const lean = sport ? 0.32 : (k === 'dirt' ? 0.15 : 0);
+  const seatY = wr + (cruiser ? 0.42 : scoot ? 0.74 : 0.56), hipZ = scoot ? -wz * 0.45 : -0.3;
+  for (const sx of [-1, 1]) {
+    B.push([sx * 0.17, seatY + 0.02, hipZ + 0.22, 0.14, 0.14, 0.45, 'k']);                    // 허벅지
+    B.push([sx * 0.2, seatY - 0.22, hipZ + 0.42 + (cruiser ? 0.25 : 0), 0.12, 0.4, 0.12, 'k']); // 정강이
+    B.push([sx * 0.25, hy - 0.05 + lean * 0.2, (hipZ + wz) / 2 + 0.05, 0.1, 0.1, (wz - hipZ) * 0.7, 'k']); // 팔
+  }
+  B.push([0, seatY + 0.32 - lean * 0.3, hipZ + 0.08 + lean * 0.6, 0.44, 0.5 - lean * 0.3, 0.3 + lean * 0.4, 'k']); // 몸통
+  const headY = seatY + 0.72 - lean * 0.6, headZ = hipZ + 0.12 + lean * 1.1;
+  B.push([0, headY, headZ, 0.32, 0.3, 0.34, 'b']);                     // 헬멧
+  B.push([0, headY + 0.01, headZ + 0.17, 0.26, 0.12, 0.02, 'g']);      // 바이저
+  return { boxes: B, wheels: [[0, wz], [0, -wz]], wr, ww: s.ww ?? 0.16, bike: true };
+}
+const BIKES = {
+  scooter: { kind: 'scooter', L: 1.8, wr: 0.26, ww: 0.14 },
+  cub: { kind: 'cub', L: 1.9, wr: 0.32, ww: 0.12 },
+  vespa: { kind: 'scooter', L: 1.85, wr: 0.28, ww: 0.16 },
+  dirtbike: { kind: 'dirt', L: 2.15, wr: 0.4, ww: 0.14 },
+  harley: { kind: 'cruiser', L: 2.4, wr: 0.36, ww: 0.2 },
+  ninja: { kind: 'sport', L: 2.1, wr: 0.33, ww: 0.18 },
+  r1: { kind: 'sport', L: 2.08, wr: 0.33, ww: 0.19 },
+  panigale: { kind: 'sport', L: 2.1, wr: 0.33, ww: 0.2 },
+  h2r: { kind: 'sport', L: 2.1, wr: 0.34, ww: 0.21 },
+};
 const SPECS = {
   // 일반
   taxi: { L: 4.7, W: 1.9, H: 0.62, cab: [-0.2, 2.4, 0.55], grille: [0.8, 0.2, 'k'], extra: [[0, 1.66, -0.2, 0.75, 0.28, 0.28, 'o']] },
@@ -911,8 +969,23 @@ const SPECS = {
   },
   hummer: { L: 5.5, W: 2.2, H: 1.0, y0: 0.65, cab: [-0.2, 3.0, 0.75, 0.94], grille: [1.8, 0.4, 'k'], wr: 0.65, ww: 0.55, lightW: 0.2, lightH: 0.1, extra: [[0, 1.42, 2.76, 1.8, 0.08, 0.05, 'l']] },
   monster: { L: 4.8, W: 2.4, H: 0.9, y0: 1.4, cab: [-0.3, 2.4, 0.8, 0.9], wr: 1.05, ww: 0.8, wf: 0.34, wb: 0.34, grille: [1.4, 0.4, 'k'], extra: [[0, 1.2, 0, 1.2, 0.3, 3.8, 'k'], [0, 1.0, 1.4, 2.6, 0.12, 0.12, 's'], [0, 1.0, -1.4, 2.6, 0.12, 0.12, 's']] },
+  // 2026-12 추가
+  ray: { L: 3.6, W: 1.6, H: 0.7, cab: [-0.15, 2.6, 0.85, 0.94], grille: [0.6, 0.12, 'k'], tailBar: false, lightW: 0.3 },
+  kona: { L: 4.2, W: 1.8, H: 0.78, y0: 0.42, cab: [-0.25, 2.4, 0.58], grille: [1.0, 0.3, 'k'], lightW: 0.6, lightH: 0.05, tailBar: true, wr: 0.46 },
+  ioniq6: { L: 4.85, W: 1.9, H: 0.6, cab: [-0.25, 2.6, 0.5, 0.82], tailBar: true, lightW: 0.4, lightH: 0.06, extra: [[0, 0.92, -2.3, 1.6, 0.05, 0.25, 'b']] },
+  gr86: { L: 4.25, W: 1.8, H: 0.55, y0: 0.3, cab: [-0.4, 1.9, 0.46, 0.82], grille: [1.1, 0.22, 'k'], extra: [[0, 0.9, -2.0, 1.5, 0.06, 0.2, 'k']] },
+  mustang: { L: 4.8, W: 1.95, H: 0.64, cab: [-0.45, 2.0, 0.46, 0.82], grille: [1.2, 0.3, 'k'], hoodStripe: 'w', lightH: 0.08, extra: [[0.45, 0.85, -2.41, 0.4, 0.14, 0.04, 't'], [-0.45, 0.85, -2.41, 0.4, 0.14, 0.04, 't']] },
+  rs6: { L: 5.0, W: 1.95, H: 0.6, cab: [-0.5, 3.0, 0.52, 0.86], grille: [1.2, 0.35, 'k'], tailBar: true, lightH: 0.08, extra: [[0, 1.5, -1.9, 1.5, 0.05, 0.3, 'k']] },
+  taycan: { L: 4.95, W: 1.97, H: 0.52, y0: 0.3, cab: [-0.3, 2.4, 0.48, 0.8], tailBar: true, lightW: 0.3, lightH: 0.12, intake: true },
+  emira: { L: 4.4, W: 1.9, H: 0.5, y0: 0.28, cab: [-0.05, 1.7, 0.44, 0.78], intake: true, tailBar: true, wing: [0.12, 'b'] },
+  f12: { L: 4.65, W: 1.95, H: 0.52, y0: 0.28, cab: [-0.6, 1.7, 0.45, 0.8], grille: [1.0, 0.25, 'k'], lightW: 0.45, lightH: 0.06, extra: [[0, 0.62, 1.4, 0.5, 0.04, 0.9, 'k']] },
+  speedtail: { L: 5.15, W: 1.95, H: 0.48, y0: 0.26, cab: [0.1, 1.8, 0.44, 0.7], tailBar: true, lightW: 0.35, lightH: 0.05, extra: [[0, 0.5, -2.85, 1.4, 0.3, 0.6, 'b']] },
+  amgone: { L: 4.75, W: 2.0, H: 0.46, y0: 0.24, cab: [0.1, 1.6, 0.42, 0.68], wing: [0.55, 'k'], intake: true, tailBar: true, extra: [[0, 0.95, -0.7, 0.18, 0.35, 1.8, 'b'], [0, 0.4, 2.45, 2.0, 0.06, 0.3, 'k']] },
+  zenith: { L: 4.8, W: 2.05, H: 0.4, y0: 0.2, cab: [0.15, 1.5, 0.4, 0.6], wing: [0.6, 'k'], intake: true, tailBar: true, lightW: 0.5, lightH: 0.05,
+    extra: [[0, 0.75, -0.9, 0.2, 0.3, 1.6, 'b'], [1.03, 0.45, 0, 0.04, 0.06, 4.4, 'u'], [-1.03, 0.45, 0, 0.04, 0.06, 4.4, 'u'], [0, 0.32, 2.45, 2.05, 0.05, 0.35, 'k']] },
 };
 for (const id in SPECS) MODELS[id] = genCar(SPECS[id]);
+for (const id in BIKES) MODELS[id] = genBike(BIKES[id]);
 
 const matCache = new Map();
 function mat(key, color) {
@@ -966,36 +1039,138 @@ export function carShape(id) {
   return (shapeCache[id] = { len, wid, r, offs, top, cz: (z1 + z2) / 2, hw: wid / 2, hl: len / 2 });
 }
 
+// 꾸미기용 단색 재질
+const lookMats = new Map();
+function lm(hex, basic) {
+  const k = hex + (basic ? 'b' : 'l');
+  if (!lookMats.has(k)) lookMats.set(k, basic ? new THREE.MeshBasicMaterial({ color: hex }) : lambert({ color: hex }));
+  return lookMats.get(k);
+}
+// 차 몸통 색 + 도장 (무광/펄/형광)
+const finishMats = new Map();
+function bodyMat(key, color, finish) {
+  if (!finish) return mat(key, color);
+  const k = key + ':' + color + ':' + finish;
+  if (finishMats.has(k)) return finishMats.get(k);
+  const c = new THREE.Color(color);
+  if (key === 'd') c.multiplyScalar(0.55);
+  let m;
+  if (finish === 'matte') m = lambert({ color: c.clone().multiplyScalar(0.72) });
+  else if (finish === 'pearl') m = new THREE.MeshPhongMaterial({ color: c.clone().lerp(new THREE.Color(0xffffff), 0.18), emissive: c.clone().multiplyScalar(0.12), specular: 0xffffff, shininess: 60 });
+  else m = lambert({ color: c, emissive: c.clone().multiplyScalar(0.55) });
+  if (finishMats.size > 200) finishMats.clear();
+  finishMats.set(k, m);
+  return m;
+}
+function bx(g, x, y, z, sx, sy, sz, m) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m);
+  b.position.set(x, y, z);
+  g.add(b);
+  return b;
+}
+// 지붕 장식 (y=0 이 지붕 위)
+function decoMesh(kind, color) {
+  const g = new THREE.Group();
+  switch (kind) {
+    case 'ball': bx(g, 0, 0.4, 0, 0.04, 0.8, 0.04, lm(0x202024)); bx(g, 0, 0.85, 0, 0.2, 0.2, 0.2, lm(0xff8a20)); break;
+    case 'duck':
+      bx(g, 0, 0.16, 0, 0.42, 0.3, 0.52, lm(0xffd828)); bx(g, 0, 0.42, 0.16, 0.26, 0.26, 0.26, lm(0xffd828));
+      bx(g, 0, 0.4, 0.34, 0.14, 0.07, 0.14, lm(0xff8a20)); for (const sx of [-1, 1]) bx(g, sx * 0.1, 0.48, 0.29, 0.04, 0.05, 0.02, lm(0x111111));
+      bx(g, 0, 0.32, -0.26, 0.2, 0.12, 0.12, lm(0xffd828)); break;
+    case 'flower':
+      bx(g, 0, 0.12, 0, 0.3, 0.24, 0.3, lm(0xa0522d)); bx(g, 0, 0.42, 0, 0.05, 0.4, 0.05, lm(0x3aa64a));
+      bx(g, 0.1, 0.36, 0, 0.14, 0.05, 0.08, lm(0x3aa64a));
+      for (const [x, z] of [[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]]) bx(g, x, 0.66, z, 0.12, 0.12, 0.12, lm(0xff5a8a));
+      bx(g, 0, 0.66, 0, 0.1, 0.13, 0.1, lm(0xffd828)); break;
+    case 'flag': {
+      bx(g, 0, 0.6, -0.2, 0.05, 1.2, 0.05, lm(0xb8bcc4));
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) bx(g, 0, 0.98 + j * 0.13, -0.29 - i * 0.14, 0.02, 0.13, 0.14, lm((i + j) % 2 ? 0x111111 : 0xf2f2f2));
+      break;
+    }
+    case 'ears': for (const sx of [-1, 1]) { bx(g, sx * 0.4, 0.14, 0, 0.26, 0.28, 0.1, mat('b', color)); bx(g, sx * 0.4, 0.3, 0, 0.14, 0.14, 0.1, mat('b', color)); bx(g, sx * 0.4, 0.15, 0.04, 0.14, 0.16, 0.04, lm(0xff9ab8)); } break;
+    case 'shark': for (let i = 0; i < 4; i++) bx(g, 0, 0.12 + i * 0.18, -i * 0.1, 0.08, 0.2, 0.7 - i * 0.16, lm(0x6a7a8a)); break;
+    case 'horns':
+      for (const sx of [-1, 1]) { bx(g, sx * 0.4, 0.12, 0, 0.18, 0.24, 0.18, lm(0xc81818)); bx(g, sx * 0.46, 0.32, -0.02, 0.12, 0.2, 0.12, lm(0xc81818)); bx(g, sx * 0.52, 0.48, -0.06, 0.07, 0.16, 0.07, lm(0x2a0a0a)); }
+      break;
+    case 'siren': bx(g, 0, 0.05, 0, 1.0, 0.1, 0.28, lm(0x202024)); bx(g, 0.26, 0.2, 0, 0.42, 0.2, 0.24, lm(0xff2020, true)); bx(g, -0.26, 0.2, 0, 0.42, 0.2, 0.24, lm(0x2a6aff, true)); break;
+    case 'halo':
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; bx(g, Math.cos(a) * 0.45, 0.6, Math.sin(a) * 0.45, 0.14, 0.07, 0.14, lm(0xfff080, true)); }
+      break;
+    case 'crown':
+      bx(g, 0, 0.12, 0, 0.7, 0.24, 0.7, lm(0xf2c230));
+      for (const [x, z] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3], [0, 0.3], [0, -0.3], [0.3, 0], [-0.3, 0]]) bx(g, x, 0.34, z, 0.12, 0.22, 0.12, lm(0xf2c230));
+      bx(g, 0, 0.14, 0.36, 0.14, 0.12, 0.04, lm(0xd02040, true)); break;
+  }
+  return g;
+}
+
 // 반환: { root, body, wheels:[{m, front}], tail } root.position=바닥 중심, body 는 기울기용
-export function makeCar(id, colorIdx) {
+// look: { wheel, neon, finish, deco, spoiler } 부품 id (W.lookOf)
+export function makeCar(id, colorIdx, look) {
   const def = MODELS[id] || MODELS.hatch;
   const color = W.colorHex(colorIdx);
+  const P = id => (id && W.partById[id]) || null;
+  const L = look || {}, fin = P(L.finish)?.look, rimP = P(L.wheel);
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   let tail = null;
+  let main = null, high = null;
   for (const [x, y, z, sx, sy, sz, k] of def.boxes) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat(k, color));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), (k === 'b' || k === 'd') ? bodyMat(k, color, fin) : mat(k, color));
     m.position.set(x, y, z);
     m.castShadow = k !== 'g' && k !== 'l' && k !== 't';
     body.add(m);
     if (k === 't') { tail = tail || []; tail.push(m); }
+    if (!main || sz * sx > main[4] * main[3]) main = [x, y, z, sx, sz, sy];
+    if (!high || y + sy / 2 > high[0]) high = [y + sy / 2, z, sz];
   }
   const wheels = [];
-  const tire = mat('k', 0), rim = mat('s', 0);
-  for (const [wx, wz] of def.wheels) for (const s of [-1, 1]) {
+  const tire = mat('k', 0), rim = rimP ? lm(rimP.look, !!rimP.glow) : mat('s', 0);
+  for (const [wx, wz] of def.wheels) for (const s of (wx === 0 ? [1] : [-1, 1])) {
     const piv = new THREE.Group();
     piv.position.set(wx * s, def.wr, wz);
     const spin = new THREE.Group();
     const t = new THREE.Mesh(wheelGeo(def.wr, def.ww), tire);
     t.castShadow = true;
-    const rm = new THREE.Mesh(rimGeo, rim);
-    rm.position.x = s * (def.ww / 2 + 0.01);
-    rm.scale.set(1, def.wr / 0.4 * 0.9, def.wr / 0.4 * 0.9);
-    spin.add(t, rm);
+    spin.add(t);
+    for (const rs of (wx === 0 ? [-1, 1] : [s])) {
+      const rm = new THREE.Mesh(rimGeo, rim);
+      rm.position.x = rs * (def.ww / 2 + 0.01);
+      rm.scale.set(1, def.wr / 0.4 * 0.9, def.wr / 0.4 * 0.9);
+      spin.add(rm);
+    }
     piv.add(spin);
     root.add(piv);
     wheels.push({ piv, spin, front: wz > 0, r: def.wr });
+  }
+  // 꾸미기
+  const sh = carShape(id);
+  const neon = P(L.neon);
+  if (neon) {
+    const nm = new THREE.MeshBasicMaterial({ color: neon.look, transparent: true, opacity: 0.55, depthWrite: false });
+    const n = new THREE.Mesh(new THREE.BoxGeometry(sh.wid * (def.bike ? 1.6 : 1.25), 0.02, sh.len * 1.05), nm);
+    n.position.set(0, 0.04, sh.cz);
+    root.add(n);
+    const n2 = new THREE.Mesh(new THREE.BoxGeometry(sh.wid * 0.8, 0.03, sh.len * 0.8), lm(neon.look, true));
+    n2.position.set(0, 0.06, sh.cz);
+    root.add(n2);
+  }
+  const sp = P(L.spoiler);
+  if (sp && main && !def.bike) {
+    const [, my, mz, mw, ml, mh] = main, topY = my + mh / 2, rz = mz - ml / 2 + 0.3;
+    const big = sp.id === 'sp2', wm = big ? mat('k', 0) : bodyMat('b', color, fin);
+    const h = big ? 0.42 : 0.1;
+    bx(body, 0, topY + h, rz, mw * (big ? 0.98 : 0.9), 0.07, big ? 0.45 : 0.28, wm);
+    for (const sx of [-1, 1]) bx(body, sx * mw * 0.3, topY + h / 2, rz, 0.07, h, 0.14, mat('k', 0));
+    if (big) for (const sx of [-1, 1]) bx(body, sx * mw * 0.49, topY + h, rz, 0.04, 0.24, 0.5, wm);
+  }
+  const dc = P(L.deco);
+  if (dc && high) {
+    const d = decoMesh(dc.look, color);
+    d.position.set(0, high[0], high[1] - (def.bike ? 0 : high[2] * 0.1));
+    if (def.bike) d.scale.setScalar(0.55);
+    body.add(d);
   }
   return { root, body, wheels, tail, def };
 }

@@ -261,4 +261,32 @@ module.exports = ({ S, R, L, U, X, RB, BG }) => [
     ],
     shortcuts: [{ from: 'A1', to: 'B1', mud: [0.47, 0.53], w: 9, jumps: [[0.5, 3.5]] }, { from: 'A2', to: 'B2', mud: [0.47, 0.53], w: 10, jumps: [[0.55, 3]] }, { from: 'A3', to: 'B3', mud: [0.47, 0.53], w: 9, tunnel: true }],
   },
+  {
+    id: 'hangang', name: '한강 고속도로', theme: 'dusk', diff: 1, w: 22,
+    desc: '노을 지는 강변을 달리는 초고속 코스. 긴 직선과 다리 밑 터널',
+    segs: [
+      S(700, { boost: 0.08, item: 0.5 }), R(90, 90), S(500, { e: 8, item: 0.5 }), L(45, 120, { e: 10 }), R(45, 120, { e: 10 }), S(400, { e: 4 }),
+      R(90, 80, { item: 0.5 }), S(600, { e: 0, tunnel: true }), R(90, 70), X({ item: 0.5 }), R(90, 70), X(),
+    ],
+  },
+  {
+    id: 'snowpeak', name: '설산 스노 랠리', theme: 'snow', diff: 4, w: 15,
+    desc: '눈 덮인 산을 U턴으로 오르고, 정상에서 진흙 지름길과 점프로 내려온다',
+    segs: [
+      S(350, { boost: 0.1 }), R(90, 45), S(150, { e: 6 }), U('L', 26, { e: 10 }), S(200, { e: 16, item: 0.5 }), U('R', 26, { e: 20 }), S(150, { e: 22 }),
+      S(100, { label: 'A', e: 22 }), BG('R', 120, { mid: { e: 22, item: 0.5 }, e: 22 }), S(100, { label: 'B', e: 22 }),
+      R(90, 55, { e: 16 }), S(300, { e: 8, jump: [0.5, 3] }), S(200, { e: 0, item: 0.5 }), R(90, 50), X(), R(90, 50), X(),
+    ],
+    shortcuts: [{ from: 'A', to: 'B', mud: [0.47, 0.53], w: 9 }],
+  },
+  {
+    id: 'sandstorm', name: '모래폭풍 오아시스', theme: 'desert', diff: 3, w: 18,
+    desc: '헤어핀과 로타리, 오아시스를 가로지르는 점프 지름길',
+    segs: [
+      S(400, { boost: 0.1, item: 0.5 }), L(90, 60), S(200, { e: 5, jump: [0.5, 3] }), S(100, { e: 0 }), R(180, 45, { e: 2 }), S(300, { e: 0, item: 0.5 }), RB(36, 'straight'),
+      S(150, { label: 'A' }), BG('L', 130, { mid: { item: 0.5 } }), S(120, { label: 'B' }),
+      R(90, 60), S(350, { tunnel: true }), R(90, 60), X({ item: 0.5 }), R(90, 60), X(),
+    ],
+    shortcuts: [{ from: 'A', to: 'B', mud: [0.47, 0.53], w: 9, jumps: [[0.5, 3]] }],
+  },
 ];
