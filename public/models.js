@@ -1,6 +1,6 @@
 // 월드 메쉬 + 복셀 자동차 모델
 import * as THREE from './lib/three.module.min.js';
-import { textCanvas, signTexture } from './tex.js?v=mxhnvwdz';
+import { textCanvas, signTexture } from './tex.js?v=mxj7n09b';
 
 const W = WORLD;
 const lambert = (o) => new THREE.MeshLambertMaterial(o);
@@ -981,6 +981,23 @@ const SPECS = {
   f12: { L: 4.65, W: 1.95, H: 0.52, y0: 0.28, cab: [-0.6, 1.7, 0.45, 0.8], grille: [1.0, 0.25, 'k'], lightW: 0.45, lightH: 0.06, extra: [[0, 0.62, 1.4, 0.5, 0.04, 0.9, 'k']] },
   speedtail: { L: 5.15, W: 1.95, H: 0.48, y0: 0.26, cab: [0.1, 1.8, 0.44, 0.7], tailBar: true, lightW: 0.35, lightH: 0.05, extra: [[0, 0.5, -2.85, 1.4, 0.3, 0.6, 'b']] },
   amgone: { L: 4.75, W: 2.0, H: 0.46, y0: 0.24, cab: [0.1, 1.6, 0.42, 0.68], wing: [0.55, 'k'], intake: true, tailBar: true, extra: [[0, 0.95, -0.7, 0.18, 0.35, 1.8, 'b'], [0, 0.4, 2.45, 2.0, 0.06, 0.3, 'k']] },
+  regera: { L: 4.56, W: 2.05, H: 0.46, y0: 0.24, cab: [0, 1.6, 0.42, 0.7], intake: true, tailBar: true, lightW: 0.45, lightH: 0.06, extra: [[0, 0.5, -2.3, 1.7, 0.08, 0.3, 'k']] },
+  evija: { L: 4.46, W: 2.0, H: 0.44, y0: 0.22, cab: [0.1, 1.6, 0.42, 0.68], tailBar: true, lightW: 0.6, lightH: 0.04,
+    extra: [[0.6, 0.55, -1.6, 0.35, 0.3, 1.2, 'k'], [-0.6, 0.55, -1.6, 0.35, 0.3, 1.2, 'k'], [0.6, 0.55, -2.24, 0.3, 0.2, 0.04, 't'], [-0.6, 0.55, -2.24, 0.3, 0.2, 0.04, 't']] },
+  venom: { L: 4.7, W: 2.0, H: 0.45, y0: 0.24, cab: [0.05, 1.5, 0.4, 0.66], intake: true, wing: [0.1, 'b'], lightW: 0.4, lightH: 0.06, hoodStripe: 'k' },
+  chironss: { L: 4.9, W: 2.04, H: 0.52, cab: [-0.1, 1.7, 0.46, 0.72], grille: [0.5, 0.42, 's'], tailBar: true, lightW: 0.3, lightH: 0.1,
+    extra: [[0, 0.5, -2.55, 1.8, 0.3, 0.3, 'b'], [0.99, 0.65, 0.2, 0.04, 0.45, 1.6, 's'], [-0.99, 0.65, 0.2, 0.04, 0.45, 1.6, 's']] },
+  battista: { L: 4.9, W: 2.03, H: 0.48, y0: 0.26, cab: [0, 1.8, 0.44, 0.72], tailBar: true, lightW: 0.55, lightH: 0.05, intake: true },
+  oneone: { L: 4.5, W: 2.0, H: 0.46, y0: 0.24, cab: [0, 1.5, 0.42, 0.7], wing: [0.55, 'k'], intake: true, tailBar: true, extra: [[0, 0.36, 2.35, 2.0, 0.05, 0.3, 'k']] },
+  absolut: { L: 4.9, W: 2.0, H: 0.44, y0: 0.22, cab: [0.05, 1.6, 0.42, 0.68], intake: true, tailBar: true, lightH: 0.05,
+    extra: [[0.5, 0.75, -1.9, 0.08, 0.35, 0.9, 'b'], [-0.5, 0.75, -1.9, 0.08, 0.35, 0.9, 'b'], [0, 0.5, -2.5, 1.6, 0.25, 0.3, 'b']] },
+  tourbillon: { L: 4.67, W: 2.05, H: 0.5, cab: [-0.05, 1.7, 0.46, 0.7], grille: [0.5, 0.4, 's'], tailBar: true, lightW: 0.35, lightH: 0.08,
+    extra: [[0, 0.95, -0.4, 0.12, 0.06, 2.2, 's'], [0, 0.42, -2.38, 1.9, 0.14, 0.1, 'k']] },
+  ss300: { L: 5.0, W: 2.04, H: 0.5, cab: [-0.15, 1.7, 0.46, 0.72], grille: [0.5, 0.42, 's'], tailBar: true, lightW: 0.3, lightH: 0.1, hoodStripe: 'k',
+    extra: [[0, 0.5, -2.65, 1.8, 0.3, 0.35, 'k']] },
+  pixelx: { L: 5.0, W: 2.1, H: 0.38, y0: 0.18, cab: [0.25, 1.3, 0.38, 0.56], wing: [0.65, 'k'], intake: true, tailBar: true, lightW: 0.55, lightH: 0.04,
+    extra: [[0, 0.72, -1.2, 0.2, 0.34, 1.8, 'b'], [0.4, 0.5, -2.55, 0.34, 0.34, 0.2, 's'], [-0.4, 0.5, -2.55, 0.34, 0.34, 0.2, 's'], [0.4, 0.5, -2.66, 0.22, 0.22, 0.04, 'o'], [-0.4, 0.5, -2.66, 0.22, 0.22, 0.04, 'o'],
+      [1.06, 0.4, 0, 0.04, 0.06, 4.6, 'u'], [-1.06, 0.4, 0, 0.04, 0.06, 4.6, 'u']] },
   zenith: { L: 4.8, W: 2.05, H: 0.4, y0: 0.2, cab: [0.15, 1.5, 0.4, 0.6], wing: [0.6, 'k'], intake: true, tailBar: true, lightW: 0.5, lightH: 0.05,
     extra: [[0, 0.75, -0.9, 0.2, 0.3, 1.6, 'b'], [1.03, 0.45, 0, 0.04, 0.06, 4.4, 'u'], [-1.03, 0.45, 0, 0.04, 0.06, 4.4, 'u'], [0, 0.32, 2.45, 2.05, 0.05, 0.35, 'k']] },
 };
@@ -1159,7 +1176,7 @@ export function makeCar(id, colorIdx, look) {
   const sp = P(L.spoiler);
   if (sp && main && !def.bike) {
     const [, my, mz, mw, ml, mh] = main, topY = my + mh / 2, rz = mz - ml / 2 + 0.3;
-    const big = sp.id === 'sp2', wm = big ? mat('k', 0) : bodyMat('b', color, fin);
+    const big = sp.id !== 'sp1', wm = big ? mat('k', 0) : bodyMat('b', color, fin);
     const h = big ? 0.42 : 0.1;
     bx(body, 0, topY + h, rz, mw * (big ? 0.98 : 0.9), 0.07, big ? 0.45 : 0.28, wm);
     for (const sx of [-1, 1]) bx(body, sx * mw * 0.3, topY + h / 2, rz, 0.07, h, 0.14, mat('k', 0));

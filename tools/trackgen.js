@@ -151,6 +151,7 @@ function build(def) {
   }
   const ctrl = pts.map(p => p.map(v => +v.toFixed(1)));
   const res = { id: def.id, name: def.name, theme: def.theme, diff: def.diff, w: def.w, desc: def.desc, cp: 1, ctrl };
+  if (def.lic) res.lic = true;
   for (const k in out) if (out[k].length) res[k] = out[k];
   return { res, length: total };
 }

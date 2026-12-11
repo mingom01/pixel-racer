@@ -1,7 +1,7 @@
 // 레이싱 방 (그랑프리) 클라이언트: 경기장, 대기실, 예선/결승, 아이템전/스피드전, 결과
 import * as THREE from './lib/three.module.min.js';
-import { canvasOf, tex, signTexture } from './tex.js?v=mxhnvwdz';
-import { ribbon, startLine, gantry, boxUV, flatQuad, wedgeGeo } from './models.js?v=mxhnvwdz';
+import { canvasOf, tex, signTexture } from './tex.js?v=mxj7n09b';
+import { ribbon, startLine, gantry, boxUV, flatQuad, wedgeGeo } from './models.js?v=mxj7n09b';
 
 const W = WORLD;
 const $ = id => document.getElementById(id);
@@ -859,6 +859,7 @@ export function leaveGP() {
   GP.active = false;
   if (S.arena) arenaGroups[S.arena.id].visible = false;
   S.arena = null; S.run = null;
+  if (X.G.licCar) { X.G.licCar = null; X.rebuildMyCar(); }
   for (const b of boxMeshes) X.scene.remove(b.m);
   boxMeshes = [];
   clearObjs();
@@ -900,6 +901,8 @@ export function gpMsg(m) {
     case 'gpRoom': {
       const prevTrack = S.room?.set.track;
       S.room = m.room;
+      const lc = m.room.set.license ? W.licById[m.room.set.license].car : null;
+      if ((X.G.licCar || null) !== lc) { X.G.licCar = lc; X.rebuildMyCar(); }
       const a = W.trackById[m.room.cur || m.room.set.track] || S.arena || W.arenas[0];
       if (a !== S.arena) { setArena(a); if (!S.run) toGrid(mySlot()); }
       else if (!prevTrack) { /* 첫 수신 */ }
@@ -942,6 +945,14 @@ export function gpMsg(m) {
     case 'gpEnd': {
       S.run = null; S.spect = null;
       if (m.cancelled) { X.toast('레이스가 취소됐어요'); openLobby(true); break; }
+      if (m.license) {
+        const L = W.licById[m.license], lr = X.G.licLast || {};
+        const head = lr.pass ? (lr.first ? '<b class="lic-pass">합격!</b>' : '<b class="lic-pass">합격</b> <span class="muted">(이미 딴 라이센스)</span>') : '<b class="lic-fail">불합격</b>';
+        showResults(L.name + ' 시험 결과', `<tr><td>${head}</td></tr><tr><td>내 기록: <b>${lr.time ? X.fmtTime(lr.time) : '완주 못 함'}</b> · 제한 시간 ${X.fmtTime(L.target)}${lr.time && !lr.pass ? ` <span class="muted">(+${((lr.time - L.target) / 1000).toFixed(2)}초 모자람)</span>` : ''}</td></tr>`,
+          lr.first ? `보상 +${L.coins} 코인 · 업적 「${L.name}」 달성!` : (lr.pass ? '다음 단계 시험에 도전해 보세요.' : '대기실에서 다시 도전할 수 있어요.'));
+        if (lr.pass) X.sfx.finish(); else X.sfx.err();
+        break;
+      }
       const win = m.results[0]?.time;
       const rows = m.results.map(r => {
         const team = r.team ? `<span class="tdot ${r.team}"></span>` : '';
@@ -1014,10 +1025,28 @@ export function toggleLobby() { if (!S.run && GP.active) openLobby(!S.lobbyOpen)
 function renderLobby() {
   if (!S.room || $('gplobby').classList.contains('hidden')) { renderHud(); return; }
   const r = S.room, host = isHost(), set = r.set, me = r.players.find(p => p.id === X.G.myId);
+  const lic = set.license && W.licById[set.license];
+  document.querySelector('#gplobby .gl-grid').classList.toggle('hidden', !!lic);
+  $('glLic').classList.toggle('hidden', !lic);
+  for (const id of ['glGarage', 'glReset']) $(id).classList.toggle('hidden', !!lic);
+  if (lic) {
+    const a = W.trackById[lic.track], c = W.carById[lic.car], best = X.G.me.licBest?.[lic.id], got = X.G.me.lic?.includes(lic.id);
+    $('glTitle').textContent = '라이센스 시험';
+    $('glLic').innerHTML = `<h3>${lic.name} ${got ? '<span class="lic-pass">취득</span>' : ''}</h3><div>${X.esc(lic.desc)}</div>
+      <div class="lic-box"><div>코스: <b>${a.name}</b> (${(a.length / 1000).toFixed(1)}km, 1바퀴)</div><div>시험 차: <b>${c.name}</b> <span class="muted">(부품·강화 없이 순정)</span></div>
+      <div>제한 시간: <b>${X.fmtTime(lic.target)}</b></div><div>내 최고 기록: ${best ? X.fmtTime(best) : '-'}</div>
+      <div>처음 합격 보상: <span class="coin-ico"></span> ${lic.coins}${got ? ' <span class="muted">(받음)</span>' : ''}</div></div>
+      <div class="muted">출발 신호 후 한 바퀴를 제한 시간 안에 들어오면 합격! 연습 주행으로 코스를 먼저 익혀도 돼요.</div>`;
+    const btn = $('glGo');
+    btn.textContent = '시험 시작!'; btn.className = 'btn red'; btn.disabled = r.phase !== 'lobby';
+    $('glPhase').textContent = r.phase === 'lobby' ? '' : '시험 진행 중...';
+    renderHud();
+    return;
+  }
   const rnd = { random: '랜덤 (전체 코스)', 'random:easy': '랜덤 (쉬운 코스: 난이도 1~2)', 'random:mid': '랜덤 (보통 코스: 난이도 3)', 'random:hard': '랜덤 (어려운 코스: 난이도 4~5)' };
   const a = W.trackById[set.track] || S.arena || W.arenas[0];
   $('glTitle').textContent = `${X.G.room?.name || ''}  ·  코드 ${X.G.room?.code || ''}`;
-  $('glTrack').innerHTML = '<optgroup label="랜덤">' + Object.keys(rnd).map(k => `<option value="${k}" ${k === set.track ? 'selected' : ''}>${rnd[k]}</option>`).join('') + '</optgroup>' + [1, 2, 3, 4, 5].map(d => `<optgroup label="난이도 ${d} · ${DIFF_NAME[d]}">` + W.arenas.filter(t => t.diff === d).map(t => `<option value="${t.id}" ${t.id === set.track ? 'selected' : ''}>${t.name} (${(t.length / 1000).toFixed(1)}km)</option>`).join('') + '</optgroup>').join('');
+  $('glTrack').innerHTML = '<optgroup label="랜덤">' + Object.keys(rnd).map(k => `<option value="${k}" ${k === set.track ? 'selected' : ''}>${rnd[k]}</option>`).join('') + '</optgroup>' + [1, 2, 3, 4, 5].map(d => `<optgroup label="난이도 ${d} · ${DIFF_NAME[d]}">` + W.arenas.filter(t => t.diff === d && !t.lic).map(t => `<option value="${t.id}" ${t.id === set.track ? 'selected' : ''}>${t.name} (${(t.length / 1000).toFixed(1)}km)</option>`).join('') + '</optgroup>').join('');
   const rec = r.records?.[a.id];
   const recTxt = `<br>트랙 기록: ${rec ? `<b class="fltime">${X.fmtTime(rec.time)}</b> ${X.esc(rec.name)}` : '<span class="muted">아직 없음 · 첫 기록을 세워 보세요</span>'}`;
   if (rnd[set.track]) $('glTrackDesc').innerHTML = `<b>${rnd[set.track]}</b> · 레이스를 시작할 때 무작위로 코스를 골라요.`;

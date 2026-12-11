@@ -357,7 +357,10 @@ function handle(c, msg) {
         code, name: cleanName(msg.name || (u.name + '의 방')).slice(0, 16), pub: !!msg.pub,
         max: Math.max(2, Math.min(12, msg.max | 0 || 8)), hostId: c.id, clients: new Map(), coinsDown: new Map(), race: null,
       };
-      if (msg.kind === 'gp') { GP.init(room); if (!msg.name) room.name = cleanName(u.name + '의 레이싱').slice(0, 16); }
+      const lic = msg.lic && W.licById[msg.lic] ? msg.lic : null;
+      if (lic && !W.licOpen(W.fixUser(u), lic)) { c.send({ t: 'err', msg: '앞 단계 라이센스를 먼저 따야 해요' }); return; }
+      if (lic) { GP.init(room, lic); room.name = W.licById[lic].name + ' 시험'; room.pub = false; room.max = 1; }
+      else if (msg.kind === 'gp') { GP.init(room); if (!msg.name) room.name = cleanName(u.name + '의 레이싱').slice(0, 16); }
       rooms.set(code, room);
       joinRoom(c, room);
       break;
@@ -382,7 +385,7 @@ function handle(c, msg) {
       const id = msg.id | 0, coin = W.coins[id];
       if (!coin || r.coinsDown.has(id)) return;
       if (Math.hypot(c.pos.x - coin.x, c.pos.z - coin.z) > 30) { c.send({ t: 'coinUp', ids: [id] }); return; }
-      const val = coin.big ? 50 : 10;
+      const val = coin.big ? 35 : 10;
       r.coinsDown.set(id, Date.now() + (coin.big ? 60000 : 25000));
       u.coins += val; save();
       broadcast(r, { t: 'coinGone', id, by: c.id });

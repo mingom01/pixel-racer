@@ -13,7 +13,7 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
   const pickTrack = set => {
     const rg = RANDOM[set.track];
     if (!rg) return set.track;
-    const ids = W.arenas.filter(a => a.diff >= rg[0] && a.diff <= rg[1]).map(a => a.id);
+    const ids = W.arenas.filter(a => !a.lic && a.diff >= rg[0] && a.diff <= rg[1]).map(a => a.id);
     return ids[Math.floor(Math.random() * ids.length)] || ARENA_IDS[0];
   };
   // 트랙 기록 { 코스 id: { time, name, car, at } } (서버가 계정 저장소에 같이 저장)
@@ -382,7 +382,8 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     return time;
   }
 
-  function init(r) {
+  // lic: 라이센스 시험 방 (혼자, 정해진 코스·차, 1바퀴)
+  function init(r, lic) {
     r.kind = 'gp';
     r.gp = {
       phase: 'lobby', races: 0, run: null, phaseEnd: 0, qres: null,
@@ -390,6 +391,8 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
       bots: [],
       pl: new Map(), // id → { ready, team, pts, wins, spec }
     };
+    const L = lic && W.licById[lic];
+    if (L) r.gp.set = { track: L.track, mode: 'speed', team: false, laps: 1, quali: false, bots: 0, botLv: 'normal', license: L.id };
   }
   function autoTeam(r) {
     let red = 0, blue = 0;
@@ -440,7 +443,7 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     const qms = qualiMs(W.trackById[track]);
     g.run = {
       phase, track, laps: g.set.laps, mode: g.set.mode, team: g.set.team,
-      startAt: now + (phase === 'quali' ? 3500 : 5000), endAt: phase === 'quali' ? now + 3500 + qms : 0,
+      startAt: now + (phase === 'quali' ? 3500 : 5000), endAt: phase === 'quali' ? now + 3500 + qms : (g.set.license ? now + 5000 + W.licById[g.set.license].target + 15000 : 0),
       racers, finished: [], firstFin: 0, fastest: null, size: racers.size,
     };
     g.phase = phase;
@@ -480,8 +483,9 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
         // 트랙 신기록 (이 코스 역대 최고 랩)
         let record = false;
         const R = REC(), old = R[run.track];
-        if (lt > 5000 && (!old || lt < old.time)) {
-          R[run.track] = { time: lt, name: c.user.name, car: (W.carById[c.user.car]?.name || '') + (W.bonusOf(c.user, c.user.car).lv ? ' +' + W.bonusOf(c.user, c.user.car).lv : ''), at: Date.now(), len: lenOf(run.track) };
+        const vmax = (r.gp.set.license ? W.carById[W.licById[r.gp.set.license].car].maxV : W.carStats(c.user.car, c.user).maxV) * 1.5;
+        if (lt > 5000 && lt >= t.length / vmax * 1000 && (!old || lt < old.time)) {
+          R[run.track] = { time: lt, name: c.user.name, car: r.gp.set.license ? W.carById[W.licById[r.gp.set.license].car].name : (W.carById[c.user.car]?.name || '') + (W.bonusOf(c.user, c.user.car).lv ? ' +' + W.bonusOf(c.user, c.user.car).lv : ''), at: Date.now(), len: lenOf(run.track) };
           record = true; p.record = true;
           if (c.user) { c.user.coins += W.RECORD_BONUS; c.send({ t: 'prof', p: profileOf(c.uid), econ: { msg: '트랙 신기록 보너스 +' + W.RECORD_BONUS + ' 코인!' } }); }
           save();
@@ -528,6 +532,8 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     const dnf = [...run.racers.entries()].filter(([, p]) => !p.done).sort((a, b) => b[1].c - a[1].c);
     const nm = id => r.clients.get(id)?.user.name || (g.bots || []).find(b => b.id === id)?.name || '?';
     for (const [id, p] of dnf) results.push({ id, name: nm(id), time: null, place: null, best: p.best, dnf: true });
+    const L = g.set.license && W.licById[g.set.license];
+    if (L) { licenseEnd(r, L, results, now); return; }
     const mult = (0.25 + run.laps * 0.25) * Math.max(1, Math.min(2.5, W.trackById[run.track].length / 2600));
     for (const res of results) {
       res.rec = !!run.racers.get(res.id)?.record;
@@ -561,6 +567,28 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     log(`방 ${r.code} 결승 종료: ${results.map(x => x.name + (x.place ? x.place : 'DNF')).join(', ')}`);
   }
 
+  function licenseEnd(r, L, results, now) {
+    const g = r.gp;
+    for (const res of results) {
+      const c = r.clients.get(res.id);
+      if (!c || !c.user) continue;
+      const u = W.fixUser(c.user);
+      // 차 최고 속도로 불가능한 기록은 무효 (조작 방지)
+      const ok = res.time && res.time >= W.trackById[L.track].length / (W.carById[L.car].maxV * 1.5) * 1000;
+      if (res.time && !ok) res.time = null;
+      const pass = !!(res.time && res.time <= L.target), first = pass && !u.lic.includes(L.id);
+      if (res.time && (!u.licBest[L.id] || res.time < u.licBest[L.id])) u.licBest[L.id] = res.time;
+      if (first) { u.lic.push(L.id); u.coins += L.coins; }
+      res.coins = first ? L.coins : 0; res.pts = 0;
+      c.send({ t: 'licRes', id: L.id, time: res.time || null, target: L.target, pass, first, coins: res.coins });
+      c.send({ t: 'prof', p: profileOf(c.uid), econ: first ? { msg: L.name + ' 획득! +' + L.coins + ' 코인' } : null });
+    }
+    save();
+    g.run = null; g.phase = 'results'; g.phaseEnd = now + 4000; g.curTrack = null;
+    broadcast(r, { t: 'gpEnd', results, teams: null, fastest: null, laps: 1, license: L.id });
+    push(r);
+  }
+
   function tick(r, now) {
     const g = r.gp;
     if (g.run) botStep(r, now);
@@ -585,7 +613,7 @@ function makeGP({ W, broadcast, save, profileOf, log, records }) {
     if (!me) return;
     switch (msg.t) {
       case 'gpSet': {
-        if (!host || g.phase !== 'lobby' || !msg.set) return;
+        if (!host || g.phase !== 'lobby' || !msg.set || g.set.license) return;
         const s = msg.set;
         if (ARENA_IDS.includes(s.track) || RANDOM[s.track]) g.set.track = s.track;
         if (s.mode === 'speed' || s.mode === 'item') g.set.mode = s.mode;

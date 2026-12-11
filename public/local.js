@@ -34,9 +34,9 @@ export function makeLocalServer(onMsg) {
     me.send({ t: 'joined', room: roomInfo(r), you: 'me', spawn: sp, players: [], coinsDown: [...r.coinsDown.keys()], race: null });
     if (r.kind === 'gp') GP.join(r, me);
   }
-  function create(kind) {
-    const r = { code: 'SOLO', name: kind === 'gp' ? '혼자 레이싱' : '혼자 자유 주행', hostId: 'me', clients: new Map([['me', me]]), coinsDown: new Map(), race: null };
-    if (kind === 'gp') GP.init(r);
+  function create(kind, lic) {
+    const r = { code: 'SOLO', name: lic ? W.licById[lic].name + ' 시험' : (kind === 'gp' ? '혼자 레이싱' : '혼자 자유 주행'), hostId: 'me', clients: new Map([['me', me]]), coinsDown: new Map(), race: null };
+    if (kind === 'gp') GP.init(r, lic);
     join(r);
   }
 
@@ -87,14 +87,18 @@ export function makeLocalServer(onMsg) {
     switch (m.t) {
       case 's': if (Array.isArray(m.d)) { me.pos.x = +m.d[0] || 0; me.pos.y = +m.d[1] || 0; me.pos.z = +m.d[2] || 0; } break;
       case 'rooms': me.send({ t: 'rooms', list: [] }); break;
-      case 'create': create(m.kind === 'gp' ? 'gp' : 'free'); break;
+      case 'create': {
+        const lic = m.lic && W.licById[m.lic] ? m.lic : null;
+        if (lic && !W.licOpen(W.fixUser(prof), lic)) { me.send({ t: 'err', msg: '앞 단계 라이센스를 먼저 따야 해요' }); return; }
+        create(lic || m.kind === 'gp' ? 'gp' : 'free', lic); break;
+      }
       case 'quick': create('free'); break;
       case 'join': me.send({ t: 'err', msg: '오프라인(혼자 하기)에서는 친구 방에 들어갈 수 없어요' }); break;
       case 'leave': room = null; me.room = null; me.send({ t: 'rooms', list: [] }); break;
       case 'coin': {
         const id = m.id | 0, coin = W.coins[id];
         if (!r || r.kind === 'gp' || !coin || r.coinsDown.has(id)) return;
-        const val = coin.big ? 50 : 10;
+        const val = coin.big ? 35 : 10;
         r.coinsDown.set(id, Date.now() + (coin.big ? 60000 : 25000));
         prof.coins += val; save();
         me.send({ t: 'coinGone', id, by: 'me' });

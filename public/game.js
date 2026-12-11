@@ -1,10 +1,10 @@
 // 픽셀 레이서 — 메인 (렌더링 / 물리 / 네트워크 / UI)
 import * as THREE from './lib/three.module.min.js';
-import { makeTextures } from './tex.js?v=mxhnvwdz';
-import { buildWorld, makeCar, makeNameTag, makeGate, makeCoinAssets, carShape } from './models.js?v=mxhnvwdz';
-import { initAudio, engine, sfx, setVolume } from './audio.js?v=mxhnvwdz';
-import { makeLocalServer } from './local.js?v=mxhnvwdz';
-import { GP, initGP, enterGP, leaveGP, gpMsg, gpFrame, prePhysics, respawnGP, useItem, swapItem, camTarget, nextSpectate, drawMap as gpDrawMap, toggleLobby } from './gp.js?v=mxhnvwdz';
+import { makeTextures } from './tex.js?v=mxj7n09b';
+import { buildWorld, makeCar, makeNameTag, makeGate, makeCoinAssets, carShape } from './models.js?v=mxj7n09b';
+import { initAudio, engine, sfx, setVolume } from './audio.js?v=mxj7n09b';
+import { makeLocalServer } from './local.js?v=mxj7n09b';
+import { GP, initGP, enterGP, leaveGP, gpMsg, gpFrame, prePhysics, respawnGP, useItem, swapItem, camTarget, nextSpectate, drawMap as gpDrawMap, toggleLobby } from './gp.js?v=mxj7n09b';
 
 const W = window.WORLD;
 const $ = id => document.getElementById(id);
@@ -144,11 +144,12 @@ function spawnCar(x, z, yaw, y) {
   Object.assign(car, { x, z, y: W.groundHeight(x, z, y === undefined ? undefined : y + 1), yaw, vx: 0, vz: 0, vy: 0, grounded: true, steer: 0, vf: 0, vl: 0, boostT: 0, pitch: 0, roll: 0, yawRate: 0, bumpT: 0, driftT: 0 });
   camState.yaw = yaw; camState.init = false;
 }
-function myLookKey() { const m = G.me || {}; return [m.car, m.color, JSON.stringify(m.eq || {}), JSON.stringify(m.up || {}), (m.parts || []).length].join('|'); }
+function myLookKey() { const m = G.me || {}; return [G.licCar || '', m.car, m.color, JSON.stringify(m.eq || {}), JSON.stringify(m.up || {}), (m.parts || []).length].join('|'); }
 function rebuildMyCar() {
   if (car.model) scene.remove(car.model.root);
-  car.def = W.carStats(G.me.car, G.me);
-  car.model = makeCar(car.def.id, G.me.color, W.lookOf(G.me));
+  // 라이센스 시험 중이면 시험 차(순정)
+  car.def = G.licCar ? W.carStats(G.licCar, null) : W.carStats(G.me.car, G.me);
+  car.model = makeCar(car.def.id, G.me.color, G.licCar ? {} : W.lookOf(G.me));
   car.lookKey = myLookKey();
   car.shape = carShape(car.def.id);
   scene.add(car.model.root);
@@ -860,6 +861,7 @@ function onMsg(m) {
     case 'pj': addPlayer(m.p); break;
     case 'pl': removePlayer(m.id); break;
     case 'pu': addPlayer(m.p); break;
+    case 'licRes': G.licLast = m; break;
     case 'host': G.hostId = m.id; renderPlayerList(); if (m.id === G.myId) toast('이제 당신이 방장이에요'); break;
     case 'st': {
       const now = performance.now();
@@ -1334,7 +1336,8 @@ function openGarage() {
   renderGarage();
 }
 function closeGarage() { G.garageOpen = false; $('garage').classList.add('hidden'); }
-const G_MODES = [['car', '차량'], ['part', '부품·꾸미기'], ['up', '강화'], ['mission', '출석·미션']];
+const G_MODES = [['car', '차량'], ['part', '부품·꾸미기'], ['up', '강화'], ['mission', '출석·미션'], ['lic', '라이센스']];
+let gLic = null;
 let gMode = 'car', gSlot = 'engine', gPart = null, gUpMsg = '';
 const pct = x => Math.round(x * 1000) / 10 + '%';
 function partEffect(p) {
@@ -1382,6 +1385,7 @@ function renderGarage() {
   if (gMode === 'car') renderCarMode(me, btn);
   else if (gMode === 'part') renderPartMode(me, btn);
   else if (gMode === 'up') renderUpMode(me, btn);
+  else if (gMode === 'lic') renderLicMode(me, btn);
   else renderMissionMode(me, btn);
 }
 const lvTag = (me, id) => { const lv = (me.up || {})[id] | 0; return lv ? ` <span class="lv">+${lv}</span>` : ''; };
@@ -1466,6 +1470,26 @@ function renderUpMode(me, btn) {
   $('gStats').innerHTML = html + carStatsHtml(c, W.carStats(c.id, me));
   if (c.id !== me.car) { const b2 = $('gAction2'); b2.classList.remove('hidden'); b2.textContent = '이 차 타기'; b2.onclick = () => send({ t: 'select', car: c.id }); }
 }
+function renderLicMode(me, btn) {
+  const got = me.lic || [], best = me.licBest || {};
+  $('carTabs').innerHTML = `<span class="muted" style="font-size:12px">업적: 라이센스 ${got.length} / ${W.LICENSES.length}</span>`;
+  if (!gLic) gLic = (W.LICENSES.find(l => !got.includes(l.id)) || W.LICENSES[0]).id;
+  $('carList').innerHTML = W.LICENSES.map(l => {
+    const open = W.licOpen(me, l.id), has = got.includes(l.id);
+    return `<div class="caritem ${l.id === gLic ? 'sel' : ''} ${open ? '' : 'locked'}" data-id="${l.id}"><span>${l.name}</span>${has ? '<span class="own">취득</span>' : (open ? `<span class="pr"><span class="coin-ico"></span> ${l.coins}</span>` : '<span class="muted">잠김</span>')}</div>`;
+  }).join('');
+  $('carList').querySelectorAll('.caritem').forEach(d => d.onclick = () => { sfx.click(); gLic = d.dataset.id; renderGarage(); });
+  const l = W.licById[gLic], a = W.trackById[l.track], c = W.carById[l.car], open = W.licOpen(me, l.id), has = got.includes(l.id);
+  $('gName').innerHTML = esc(l.name) + (has ? ' <span class="lic-pass">취득</span>' : '');
+  $('gDesc').textContent = l.desc;
+  $('gStats').innerHTML = `<div class="lic-box"><div>코스: <b>${a.name}</b> (${(a.length / 1000).toFixed(1)}km, 1바퀴)</div><div>시험 차: <b>${c.name}</b> (순정)</div>
+    <div>제한 시간: <b>${fmtTime(l.target)}</b></div><div>내 최고 기록: ${best[l.id] ? fmtTime(best[l.id]) : '-'}</div><div>처음 합격 보상: <span class="coin-ico"></span> ${l.coins}</div></div>
+    <div class="stat muted">정해진 차로 시험 코스 1바퀴를 제한 시간 안에 들어오면 합격. 앞 단계를 따야 다음 시험이 열려요.</div>`;
+  btn.className = 'btn red';
+  btn.textContent = open ? (has ? '다시 도전하기' : '시험 보러 가기') : '앞 단계 라이센스 필요';
+  btn.disabled = !open;
+  btn.onclick = () => { closeGarage(); send({ t: 'create', kind: 'gp', lic: l.id }); };
+}
 function renderMissionMode(me, btn) {
   const d = me.daily || { m: {}, got: [], streak: 1 };
   $('carTabs').innerHTML = '<span class="muted" style="font-size:12px">매일 밤 12시(한국 시간)에 새로 시작</span>';
@@ -1473,7 +1497,7 @@ function renderMissionMode(me, btn) {
     const n = Math.min(m.n, (d.m || {})[m.k] || 0), got = (d.got || []).includes(m.id);
     return `<div class="caritem mission ${got ? 'done' : ''}"><span>${m.name} <span class="muted">${n}/${m.n}</span></span>${got ? '<span class="own">완료</span>' : `<span class="pr"><span class="coin-ico"></span> ${m.coins}</span>`}</div>`;
   }).join('') + `<div class="caritem mission"><span>레이싱 트랙 신기록 세우기</span><span class="pr"><span class="coin-ico"></span> ${W.RECORD_BONUS}</span></div>` +
-    `<div class="caritem mission"><span>자유 모드 코인 줍기</span><span class="pr">10 / 큰 코인 50</span></div>`;
+    `<div class="caritem mission"><span>자유 모드 코인 줍기</span><span class="pr">10 / 다각형 코인 35</span></div>`;
   $('gName').textContent = '출석 보상';
   $('gDesc').textContent = `매일 접속하면 코인! 연속 출석할수록 커져요. (지금 ${d.streak}일째)`;
   const k = (d.streak - 1) % W.DAILY.length;
@@ -1483,7 +1507,8 @@ function renderMissionMode(me, btn) {
   else { btn.textContent = `출석 보상 받기 (${W.DAILY[k]} 코인)`; btn.className = 'btn gold'; btn.onclick = () => send({ t: 'daily' }); }
 }
 function renderPreview(dt) {
-  const look = previewLook(), car0 = gMode === 'car' || gMode === 'up' ? gSel : G.me.car;
+  const licC = gMode === 'lic' && gLic ? W.licById[gLic].car : null;
+  const look = licC ? {} : previewLook(), car0 = licC || (gMode === 'car' || gMode === 'up' ? gSel : G.me.car);
   const key = car0 + ':' + gColor + ':' + JSON.stringify(look);
   if (prev.key !== key) {
     if (prev.model) { prev.scene.remove(prev.model.root); prev.model.body.traverse(o => o.geometry && o.geometry.dispose()); }
@@ -1684,7 +1709,7 @@ function frame() {
 }
 
 /* ================= 시작 ================= */
-initGP({ scene, camera, hemi, sun, T, car, G, send, spawnCar, toast, bigText, sfx, fmtTime, esc, colorCss, worldRoot, coinGroup, spawnPart, camState, openGarage, leaveRoom: () => $('mLeave').click() });
+initGP({ scene, camera, hemi, sun, T, car, G, send, spawnCar, toast, bigText, sfx, fmtTime, esc, colorCss, worldRoot, coinGroup, spawnPart, camState, openGarage, rebuildMyCar, leaveRoom: () => $('mLeave').click() });
 if (COARSE) setTouch(true);
 window.__pr = { G, car, keys, touch, scene, spawnCar, physics, updateRemotes, step: n => { for (let i = 0; i < n; i++) { physics(STEP); gpFrame(STEP, performance.now()); overtakeStep(performance.now()); } } };
 // 서버 설정은 기다리지 않고 따로 받음 (무료 서버가 자고 있으면 깨는 데 1분쯤 걸려서, 그동안 화면이 멈춘 것처럼 보이지 않게)

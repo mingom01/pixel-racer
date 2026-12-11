@@ -395,3 +395,12 @@ body.playing #verTag { display: none; }
 .day b { font-size: 11px; color: var(--gold); }
 .day.got { background: #3f7a34; }
 .day.today { outline: 3px solid #ffc828; }
+
+/* 라이센스 */
+#glLic { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; font-size: 14px; }
+#glLic h3 { font-size: 20px; }
+.lic-box { background: #0003; border: 2px solid #000; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.lic-pass { color: #3fbf3a; }
+.lic-fail { color: #e04a3a; }
+.lic-card { display: flex; flex-direction: column; gap: 2px; }
+.caritem.locked { opacity: .55; }
